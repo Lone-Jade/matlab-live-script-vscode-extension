@@ -1,9 +1,9 @@
 {
   "name": "matlab-live-script",
-  "displayName": "MATLAB Live Script Reader",
+  "displayName": "MATLAB Live Script Editor",
   "publisher": "xiwei",
-  "description": "离线只读浏览 MATLAB .mlx 文档、代码和历史图形。",
-  "version": "0.1.0",
+  "description": "离线编辑 MATLAB .mlx 代码、Markdown、公式与常用控件，浏览历史输出。",
+  "version": "0.2.0",
   "private": true,
   "license": "UNLICENSED",
   "engines": {
@@ -29,13 +29,23 @@
     "customEditors": [
       {
         "viewType": "matlabLiveScript.reader",
-        "displayName": "MATLAB Live Script Reader",
+        "displayName": "MATLAB Live Script Editor",
         "selector": [
           {
             "filenamePattern": "*.mlx"
           }
         ],
         "priority": "default"
+      }
+    ],
+    "commands": [
+      {
+        "command": "matlabLiveScript.new",
+        "title": "MATLAB Live Script: 新建空白 MLX"
+      },
+      {
+        "command": "matlabLiveScript.recover",
+        "title": "MATLAB Live Script: 从备份恢复为副本"
       }
     ]
   },

@@ -2,19 +2,21 @@
 
 在 VS Code 中开发 MATLAB 脚本、阅读和编辑二进制 Live Script，并用真实 MATLAB 会话执行代码。项目由 XIWEI 发起。
 
-**当前版本 v0.1.0**　离线只读展示 .mlx 中的正文、MATLAB 代码、历史文本和静态 PNG 图形。编辑、运行、保存以及原生控件属于后续阶段。普通 .m 文件仍由已有编辑器处理。
+**当前版本 v0.2.0**　支持新建、编辑和受限保存 .mlx，提供 Markdown 实时预览、原生富文本与公式、四类交互控件以及历史图形浏览。运行与 Workspace 接入留在后续阶段。普通 .m 文件仍由已有编辑器处理。
 
 ## 从这里开始
 
 从源码构建时，在项目根目录用 Node.js 24 和 npm 依次运行 `npm ci` 和 `npm run package`。安装包不纳入 Git。已有安装包可跳过构建。
 
-在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.1.0.vsix`。安装后打开本地 .mlx 文件。无需 Python、MATLAB 或 MathWorks 官方扩展。
+在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.2.0.vsix`。安装后打开本地 .mlx 文件。无需 Python、MATLAB 或 MathWorks 官方扩展。
 
-如果首次冷启动时 VS Code 已经显示二进制文本提示，等窗口加载后关闭并重开文件，或在标签页右键选择“重新打开方式” → “MATLAB Live Script Reader”。更多操作见 [阅读器使用说明](resources/README.md)。
+如果首次冷启动时 VS Code 已经显示二进制文本提示，等窗口加载后关闭并重开文件，或在标签页右键选择“重新打开方式” → “MATLAB Live Script Editor”。更多操作见 [编辑器使用说明](resources/README.md)。
+
+命令面板选择“MATLAB Live Script: 新建空白 MLX”，或点击现有文档的代码与正文进行编辑。仅受信任工作区的本地文件可编辑。仅对通过结构检查的 R2025a 无结果文件开放直接保存。含历史输出时请另存无结果副本。
 
 ## 调试与验证
 
-使用 Microsoft VS Code 打开 [工作区](MATLAB-Live-Script.code-workspace)。开发环境使用 Node.js 24 和 npm，在项目根目录运行 `npm ci`。按 F5 选择“调试 MLX 阅读器”，等扩展开发宿主打开后再选择文件。修改源码后可用 `npm run watch` 配合重新加载开发宿主。
+使用 Microsoft VS Code 打开 [工作区](MATLAB-Live-Script.code-workspace)。开发环境使用 Node.js 24 和 npm，在项目根目录运行 `npm ci`。按 F5 选择“调试 MLX 编辑器”，等扩展开发宿主打开后再选择文件。修改源码后可用 `npm run watch` 配合重新加载开发宿主。
 
 | 命令 | 用途 |
 |---|---|
@@ -44,6 +46,7 @@
 | 已验证的工作、下一步 | [08 开发进度](docs/08-开发进度.md) |
 | 源码快照及使用条件 | [09 参考项目与许可证](docs/09-参考项目与许可证.md) |
 | 已测环境、结果与限制 | [10 v0.1 验收报告](docs/10-v0.1验收报告.md) |
+| 编辑器实测与复现方法 | [11 v0.2 验收报告](docs/11-v0.2验收报告.md) |
 
 ## 目录导览
 
