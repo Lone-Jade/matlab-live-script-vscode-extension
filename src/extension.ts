@@ -3,10 +3,15 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { MlxEditorProvider, createCopy } from './editor/MlxEditorProvider';
 import { blankPackage } from './mlx/package/Blank';
+import { RuntimeManager } from './execution/RuntimeManager';
+
+let runtimes:RuntimeManager|undefined;
+export function deactivate() { return runtimes?.shutdown(); }
 
 export function activate(context: vscode.ExtensionContext) {
     const backups = join(context.globalStorageUri.fsPath,'backups');
-    const provider = new MlxEditorProvider(context.extensionUri,backups);
+    runtimes = new RuntimeManager(context);
+    const provider = new MlxEditorProvider(context.extensionUri,backups,runtimes);
     context.subscriptions.push(provider, vscode.window.registerCustomEditorProvider(
         'matlabLiveScript.reader',provider,{supportsMultipleEditorsPerDocument:true}
     ),vscode.commands.registerCommand('matlabLiveScript.new',()=>createCopy(blankPackage(),'新建 Live Script')),

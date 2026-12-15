@@ -1,0 +1,144 @@
+import '../environment.mjs';
+import { execFileSync } from 'node:child_process';
+import { _electron as electron } from 'playwright-core';
+import { mkdir, mkdtemp, writeFile, readFile } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+
+const { MATLAB_ROOT, VSCODE_EXECUTABLE: executablePath } = process.env;
+if (!MATLAB_ROOT || !executablePath) throw new Error('界面测试需要设置 MATLAB_ROOT 和 VSCODE_EXECUTABLE');
+import { unzipSync, zipSync } from 'fflate';
+const processes = ()=>execFileSync('tasklist.exe',['/FO','CSV','/NH'],{windowsHide:true}).toString()
+    .split('\n').filter(line=>/^"(matlab|python)\.exe"/i.test(line)).map(line=>line.split(',')[1]);
+const baseline = processes();
+const added = ()=>processes().filter(id=>!baseline.includes(id));
+const out = resolve('test-results');
+await mkdir(out, { recursive: true });
+execFileSync(process.execPath,[resolve('node_modules/vitest/vitest.mjs'),'run','tests/unit/writer.test.ts'], {
+    env:{...process.env,MLX_WRITE_TEST:'1'},stdio:'inherit'
+});
+const dir = await mkdtemp(join(out,'运行测试-'));
+const file = join(dir,'experiment.mlx');
+const parts = unzipSync(await readFile(join(out,'Empty.mlx')));
+const cell = source=>'<w:p><w:pPr><w:pStyle w:val="code"/></w:pPr><w:r><w:t><![CDATA['+source+']]></w:t></w:r></w:p>';
+const body = '<w:p><w:pPr><w:pStyle w:val="title"/></w:pPr><w:r><w:t>信号采样与幅值分析</w:t></w:r></w:p>'+
+    cell('A = 3;\nf = 5;\nt = 0:0.01:1;\ny = A * sin(2*pi*f*t);')+
+    '<w:p><w:pPr><w:sectPr/></w:pPr></w:p>'+
+    cell("peak = max(y);\nfprintf('峰值 = %.2f，采样点数 = %d\\n', peak, numel(t));");
+parts['matlab/document.xml'] = Buffer.from(Buffer.from(parts['matlab/document.xml']).toString().replace(/<w:body>.*<\/w:body>/s,'<w:body>'+body+'</w:body>'));
+await writeFile(file,zipSync(parts));
+const hash = async () => createHash('sha256').update(await readFile(file)).digest('hex');
+const before = await hash();
+await mkdir('.vscode-test', { recursive: true });
+const profile = await mkdtemp(resolve('.vscode-test/ui-'));
+await mkdir(join(profile, 'User'));
+const dark = process.argv.includes('--dark');
+await writeFile(join(profile, 'User/settings.json'), JSON.stringify({
+    'workbench.colorTheme': dark ? 'Default Dark Modern' : 'Default Light Modern',
+    'workbench.startupEditor': 'none', 'workbench.tips.enabled': false,
+    'telemetry.telemetryLevel': 'off', 'update.mode': 'none',
+    'workbench.secondarySideBar.defaultVisibility': 'hidden',
+    'chat.disableAIFeatures': true, 'extensions.autoCheckUpdates': false
+}));
+delete process.env.ELECTRON_RUN_AS_NODE;
+const app = await electron.launch({ executablePath, timeout: 30000, args: [
+    '--user-data-dir=' + profile, '--extensions-dir=' + join(profile,'extensions'),
+    '--extensionDevelopmentPath=' + process.cwd(),
+    '--skip-welcome','--skip-release-notes','--disable-updates','--disable-telemetry',
+    '--new-window'
+] });
+let page;
+try {
+    page = await app.firstWindow();
+    page.on('pageerror', e => console.warn('page error', e.message.slice(0, 150)));
+    page.on('console', msg => {
+        if (msg.type() === 'error' && /reader|policy|matlab/i.test(msg.text())) console.warn(msg.text().slice(0,240));
+    });
+    const window = await app.browserWindow(page);
+    await window.evaluate(win => win.setSize(1310, 860));
+    await page.locator('.monaco-workbench').waitFor();
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('Control+p');
+    await page.waitForTimeout(400);
+    await page.keyboard.insertText(file);
+    await page.waitForTimeout(800);
+    await page.keyboard.press('Enter');
+    let frame;
+    for (let n = 0; n < 70; n++) {
+        for (const f of page.frames()) {
+            if (await f.locator('main .cell').count().catch(() => 0)) { frame = f; break; }
+        }
+        if (frame) break;
+        await page.waitForTimeout(300);
+    }
+    assert.ok(frame, 'Reader missing in ' + page.frames().map(f => f.url().split('?')[0]));
+    page.setDefaultTimeout(8000);
+    const cells = frame.locator('.cell');
+    assert.equal(await cells.count(),2);
+    const capture = async name=>{
+        await page.mouse.move(15,15);
+        await page.waitForTimeout(500);
+        await page.screenshot({path:join(out,name+(dark?'-dark':'')+'.png')});
+    };
+    const status = page.locator('.statusbar-item').filter({hasText:'MATLAB'}).first();
+    await status.click();
+    let side;
+    for (let i=0; i<50 && !side; i++) {
+        for (const f of page.frames()) {
+            if (await f.locator('strong[data-phase]').count().catch(()=>0)) {side=f;break;}
+        }
+        await page.waitForTimeout(200);
+    }
+    assert.ok(side,'Runtime sidebar not loaded');
+    assert.equal(await side.locator('strong').innerText(),'Not Started');
+    assert.deepEqual(added(),[]);
+    await capture('runtime-idle');
+    await frame.getByText('▷ Run All',{exact:true}).click();
+    await side.locator('strong[data-phase="Ready"],strong[data-phase="Error"]').waitFor({timeout:120000});
+    assert.equal(await side.locator('strong').innerText(),'Ready',await side.locator('main').innerText());
+    await frame.locator('.live.success').nth(1).waitFor();
+    assert.match(await frame.locator('.live pre').innerText(),/3.00.*101/);
+    assert.equal(await side.locator('td:first-child').count(),5);
+    const started = added();
+    console.log('Engine active',started.length);
+    assert.ok(started.length>=2);
+    await capture('runtime-ready');
+    await cells.first().locator('.cm-content').click();
+    await page.keyboard.press('Control+Enter');
+    await page.waitForTimeout(1000);
+    assert.deepEqual(added().sort(),started.sort());
+    await cells.last().getByText('运行本节').click();
+    await page.waitForTimeout(1000);
+    await side.getByText('Reset to Workspace Root').click();
+    await page.waitForTimeout(700);
+    if (dark) {
+        const content = cells.first().locator('.cm-content');
+        await content.click();
+        await page.keyboard.press('Control+End');
+        await page.keyboard.press('Enter');
+        await page.keyboard.insertText('pause(30);');
+        await page.waitForTimeout(350);
+        await page.keyboard.press('Control+Enter');
+        await side.locator('strong[data-phase="Running"]').waitFor();
+        await capture('runtime-running');
+        await side.getByText('Stop',{exact:true}).click();
+        await frame.locator('.live.cancelled').waitFor();
+        await side.locator('strong[data-phase="Ready"]').waitFor();
+        await content.click();
+        await page.keyboard.press('Control+z');
+        await page.waitForTimeout(300);
+        await page.keyboard.press('Control+z');
+        await page.waitForTimeout(300);
+        assert.doesNotMatch(await content.innerText(),/pause/);
+    }
+    await cells.first().locator('.cm-content').click();
+    await page.keyboard.press('Control+w');
+    for (let i=0;i<40 && added().length;i++) await page.waitForTimeout(500);
+    assert.deepEqual(added(),[],'运行时未退出');
+    assert.equal(await hash(),before);
+    console.log('Runtime UI PASS',dark?'dark':'light');
+} catch(e) {
+    if (page) await page.screenshot({path:join(out,'failure-runtime.png')}).catch(()=>{});
+    throw e;
+} finally { await app.close(); }

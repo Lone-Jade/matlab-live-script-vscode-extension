@@ -1,4 +1,5 @@
 import { applyEdit, type Edit } from '../../shared/model/Editing';
+import { busy, type RuntimeRequest, type RuntimeState, type Scope, type CellResult } from '../../shared/protocol/Runtime';
 import { Controls } from './components/Controls';
 import { Markdown } from './components/Markdown';
 import React, { useEffect, useLayoutEffect, useState, useRef } from 'react';
@@ -12,7 +13,7 @@ type State = { hidden: boolean; folded: number[]; scroll: number };
 declare function acquireVsCodeApi(): {
     getState(): State | undefined;
     setState(state: State): void;
-    postMessage(message: Request): void;
+    postMessage(message: Request|RuntimeRequest): void;
 };
 const api = acquireVsCodeApi();
 const state = api.getState() ?? { hidden: false, folded: [], scroll: 0 };
@@ -94,7 +95,20 @@ function TextBlock({ block }: { block: Block }) {
 }
 
 type DocumentMessage = Extract<Response,{type:'document'}>;
-function Reader({view,revision,copied,refresh,send}:DocumentMessage & {
+function Result({result:r}:{result:CellResult}) {
+    const label = {running:'运行中',failed:'运行失败',success:'运行完成',cancelled:'已取消'}[r.status];
+    return <section className={'results live '+r.status+(r.stale?' stale':'')}>
+        <div className="result-label"><Icon name="output"/>{label}
+            {r.status!=='running' && <span>{(r.elapsed/1000).toFixed(3)} s</span>}
+            {r.stale && <span>已过期</span>}
+        </div>
+        {r.stdout && <pre>{r.stdout}</pre>}
+        {r.stderr && <pre className="warning">{r.stderr}</pre>}
+        {r.error && !r.stderr.includes(r.error) && <pre role="alert">{r.error}</pre>}
+    </section>;
+}
+function Reader({view,revision,copied,refresh,send,runtime}:DocumentMessage & {
+    runtime?:RuntimeState;
     copied:number; refresh:()=>void; send:(e:Edit)=>boolean;
 }) {
     const [hidden,hide] = useState(state.hidden);
@@ -103,6 +117,30 @@ function Reader({view,revision,copied,refresh,send}:DocumentMessage & {
     const [editing,setEditing] = useState(-1);
     const [drag,dragging] = useState<number>();
     const codes = view.blocks.filter(b=>b.kind==='code');
+    const running = !!runtime && busy(runtime.phase);
+    function run(scope:Scope,id=-1) {
+        if (!running && !view.readOnly) api.postMessage({type:'run',scope,id,revision});
+    }
+    useEffect(()=>{
+        function shortcut(event:KeyboardEvent) {
+            if (event.isComposing || event.key!=='Enter' || !(event.target instanceof Element) ||
+                !event.target.closest('.cell .cm-content') || (!event.ctrlKey && !event.shiftKey)) return;
+            const id = Number(event.target.closest('article')?.id.slice(6));
+            event.preventDefault();
+            event.stopPropagation();
+            if (running || view.readOnly) return;
+            run(event.ctrlKey && event.altKey?'all':event.ctrlKey && event.shiftKey?'section':'cell',id);
+            if (!event.ctrlKey && event.shiftKey) {
+                const next = codes[codes.findIndex(b=>b.id===id)+1];
+                if (next) {
+                    fold(folded.filter(k=>k!==next.id));
+                    window.dispatchEvent(new CustomEvent('focusBlock',{detail:{id:next.id,md:false}}));
+                }
+            }
+        }
+        window.addEventListener('keydown',shortcut,true);
+        return ()=>window.removeEventListener('keydown',shortcut,true);
+    });
     const toggle = (id:number)=>fold(folded.includes(id)?folded.filter(n=>n!==id):[...folded,id]);
     const insert = (kind:'text'|'code'|'break')=>{
         const id = view.blocks.some(b=>b.id===active) ? active : view.blocks.at(-1)?.id ?? -1;
@@ -140,13 +178,19 @@ function Reader({view,revision,copied,refresh,send}:DocumentMessage & {
                 <button onClick={()=>insert('text')}><Icon name="plus"/>Markdown</button>
                 <button onClick={()=>insert('break')}><Icon name="plus"/>分节</button>
                 <span className="divider"/>
+                <button className="run" disabled={running || !codes.length} title="Ctrl+Alt+Enter" onClick={()=>run('all')}>▷ Run All</button>
+                <button disabled={!running || runtime?.phase==='Stopping'} onClick={()=>api.postMessage({type:'stop'})}>■ Stop</button>
+                <span className="divider"/>
             </>}
             <button disabled={!codes.length} onClick={()=>hide(!hidden)}><Icon name="code"/>{hidden?'显示代码':'隐藏代码'}</button>
             <button disabled={!folded.length && !hidden} onClick={()=>{fold([]);hide(false);}}><Icon name="expand"/>展开全部</button>
             <button title="重新读取文件" aria-label="刷新" onClick={refresh}><Icon name="refresh"/><span className="long">刷新</span></button>
-            <span className="release" title={view.version}>{view.release}</span>
+            {runtime ? <button className="release" title="MATLAB Runtime" onClick={()=>api.postMessage({type:'showRuntime'})}>
+                {runtime.release || 'MATLAB'} · {runtime.phase}</button> :
+                <span className="release" title={view.version}>{view.release}</span>}
         </div></header>
         <main>
+            {runtime?.message && <div className="guard" role="status">{runtime.message}</div>}
             {view.copyOnly && <div className="guard">{view.copyOnly}，编辑后请保留原件。
                 <button onClick={()=>api.postMessage({type:'saveCopy'})}>另存无结果副本</button></div>}
             {view.readOnly && <small className="hint">{view.readOnly}</small>}
@@ -176,6 +220,10 @@ function Reader({view,revision,copied,refresh,send}:DocumentMessage & {
                                 <button aria-expanded={open} onClick={()=>toggle(id)}><Icon name="arrow"/>MATLAB
                                     <span className="count">{String(ordinal).padStart(2,'0')}</span></button>
                                 {!open && <span className="summary">{block.content.trim().split('\n',1)[0]}</span>}
+                                {!disabled && <>
+                                    <button className="run" disabled={running} title="Ctrl+Enter" onClick={()=>run('cell',id)}>▷ Run</button>
+                                    <button disabled={running} title="Ctrl+Shift+Enter" onClick={()=>run('section',id)}>运行本节</button>
+                                </>}
                                 <button className="copy" onClick={()=>api.postMessage({type:'copy',id,revision})}>
                                     <Icon name={copied===id?'check':'copy'}/>{copied===id?'已复制':'复制代码'}</button>
                             </div>
@@ -195,6 +243,7 @@ function Reader({view,revision,copied,refresh,send}:DocumentMessage & {
                         </> : <TextBlock block={block}/>}
                         {block.locked && !block.content.startsWith('Live Task') && <small className="hint">{block.locked}</small>}
                     </article>}
+                    {runtime?.results[id] && <Result result={runtime.results[id]}/>}
                     <Outputs ids={block.outputIds} {...{view,revision}}/>
                 </React.Fragment>;
             })}
@@ -206,6 +255,7 @@ function Reader({view,revision,copied,refresh,send}:DocumentMessage & {
 
 function App() {
     const [doc,setDoc] = useState<DocumentMessage>();
+    const [runtime,setRuntime] = useState<RuntimeState>();
     const current = useRef<DocumentMessage|undefined>(undefined);
     const sequence = useRef(0);
     const pending = useRef<number|undefined>(undefined);
@@ -215,7 +265,8 @@ function App() {
     useEffect(()=>{
         let timer:number;
         function receive({data}:MessageEvent<Response>) {
-            if (data.type==='document') {
+            if (data.type==='runtime') setRuntime(data.state);
+            else if (data.type==='document') {
                 if (data.origin===document.getElementById('root')!.dataset.panel && data.ack!=null &&
                     data.ack<sequence.current && data.revision<(current.current?.revision ?? 0)) return;
                 pending.current = undefined;
@@ -251,7 +302,7 @@ function App() {
     function refresh(){ setNotice('正在刷新…'); api.postMessage({type:'refresh'}); }
     return <>
         {notice && <aside role="status" onClick={()=>setNotice('')}>{notice}</aside>}
-        {doc ? <Reader {...doc} {...{copied,refresh,send}}/> :
+        {doc ? <Reader {...doc} {...{copied,refresh,send,runtime}}/> :
             <main>{error ? <div role="alert"><h2>无法预览 Live Script</h2><p>{error}</p>
                 <button onClick={refresh}><Icon name="refresh"/>重新读取</button></div> : '正在读取 Live Script…'}</main>}
     </>;

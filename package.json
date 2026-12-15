@@ -2,8 +2,8 @@
   "name": "matlab-live-script",
   "displayName": "MATLAB Live Script Editor",
   "publisher": "xiwei",
-  "description": "离线编辑 MATLAB .mlx 代码、Markdown、公式与常用控件，浏览历史输出。",
-  "version": "0.2.0",
+  "description": "编辑 MATLAB Live Script，按需启动独立 MATLAB 会话，运行代码并查看变量和输出。",
+  "version": "0.3.0",
   "private": true,
   "license": "UNLICENSED",
   "engines": {
@@ -46,8 +46,47 @@
       {
         "command": "matlabLiveScript.recover",
         "title": "MATLAB Live Script: 从备份恢复为副本"
+      },
+      {
+        "command": "matlabLiveScript.diagnose",
+        "title": "MATLAB Live Script: 检查 Engine 环境"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "MATLAB Live Script",
+      "properties": {
+        "matlabLiveScript.pythonPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "已安装 matlabengine 的 Python 解释器绝对路径。留空检测 matlab-mlx 环境。"
+        },
+        "matlabLiveScript.matlabRoot": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "MATLAB 安装根目录。留空自动检测。"
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "matlabLiveScript",
+          "title": "MATLAB Runtime",
+          "icon": "resources/runtime.svg"
+        }
+      ]
+    },
+    "views": {
+      "matlabLiveScript": [
+        {
+          "id": "matlabLiveScript.runtime",
+          "name": "MATLAB Runtime",
+          "type": "webview"
+        }
+      ]
+    }
   },
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -56,7 +95,8 @@
     "test": "vitest run tests/unit",
     "test:integration": "npm run build && node tests/integration/run.mjs",
     "test:ui": "npm run build && node tests/e2e/reader.mjs",
-    "package": "npm run typecheck && npm run build && vsce package --no-dependencies --readme-path resources/README.md --changelog-path resources/CHANGELOG.md --allow-missing-repository --skip-license"
+    "package": "npm run typecheck && npm run build && vsce package --no-dependencies --readme-path resources/README.md --changelog-path resources/CHANGELOG.md --allow-missing-repository --skip-license",
+    "test:runtime": "npm run build && node tests/e2e/runtime.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

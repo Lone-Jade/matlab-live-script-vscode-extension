@@ -83,3 +83,47 @@ it.skipIf(!process.env.MLX_ENGINE_CHECK)('双文档进程隔离、目录保持�
         expect(b.state.results[0].stdout).toContain('99');
     } finally { await Promise.all([a.close(),b.close()]); }
 },240000);
+it('启动失败保留可重试状态且查询不会尝试建立连接',async()=>{
+    const launch = vi.fn(()=>{throw Error('缺少 matlabengine');});
+    const d = new Runtime('root',launch,()=>{});
+    await d.start();
+    expect(d.state.phase).toBe('Error');
+    expect(d.state.message).toContain('matlabengine');
+    await d.refresh();
+    expect(launch).toHaveBeenCalledTimes(1);
+    await d.start();
+    expect(launch).toHaveBeenCalledTimes(2);
+});
+it('失败后停止队列，读取变量失败不会销毁会话',async()=>{
+    const shutdown = vi.fn(async()=>{});
+    const call = vi.fn(async(method:string)=>{
+        if (method==='execute') return {status:'failed',error:'失败',stdout:'',stderr:''};
+        if (method==='getWorkspace') throw Error('读取错误');
+        return {};
+    });
+    const d = new Runtime('root',()=>({root:'',bridge:{call:call as any,shutdown}}),()=>{});
+    await d.start(plan(blocks,'all',-1));
+    expect(call.mock.calls.filter(([m])=>m==='execute')).toHaveLength(1);
+    expect(d.state.results[0].status).toBe('failed');
+    expect(d.state.phase).toBe('Ready');
+    expect(d.state.message).toContain('变量读取失败');
+    expect(shutdown).not.toHaveBeenCalled();
+});
+it('运行还未完成时终止会话，迟到的结果不覆盖关闭状态',async()=>{
+    let finish!:()=>void;
+    const call = vi.fn(async(method:string)=>{
+        if (method==='execute') {
+            await new Promise<void>(resolve=>{finish=resolve;});
+            return {status:'success'};
+        }
+        return {};
+    });
+    const d = new Runtime('root',()=>({root:'',bridge:{call:call as any,shutdown:async()=>{}}}),()=>{});
+    const work = d.start(plan(blocks,'all',-1));
+    await Promise.resolve();
+    await d.close();
+    finish();
+    await work;
+    expect(d.state.phase).toBe('Disconnected');
+    expect(d.state.results[0]).toMatchObject({stale:true,status:'cancelled'});
+});

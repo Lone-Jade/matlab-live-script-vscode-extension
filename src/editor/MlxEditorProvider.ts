@@ -9,6 +9,9 @@ import { Writer } from '../mlx/codec/Writer';
 import { applyEdit } from '../../shared/model/Editing';
 import type { Block } from '../../shared/model/Document';
 import { digest,writeLocal } from './Storage';
+import { plan, type Runtime } from '../execution/Runtime';
+import type { RuntimeManager } from '../execution/RuntimeManager';
+import { runtimeRequest } from '../../shared/protocol/Runtime';
 
 export async function createCopy(bytes:Uint8Array,title:string) {
     const uri = await vscode.window.showSaveDialog({ title,filters:{'Live Script':['mlx']} });
@@ -34,14 +37,20 @@ class MlxDocument implements vscode.CustomDocument {
     private saved?:Block[];
     private writing = false;
 
+    private runtime?:Runtime;
     constructor(readonly uri:vscode.Uri, private emit:(change:Change)=>void,private backups:string,
-        private backupId?:string) {}
+        private backupId?:string,private manager?:RuntimeManager) {
+        this.runtime = manager?.open(uri,state=>{
+            if (!this.closed) this.updates.fire({type:'runtime',state});
+        });
+    }
 
-    private publish(origin?:string,ack?:number) {
+    private publish(origin?:string,ack?:number,reload=false) {
         if (!this.snapshot || this.closed) return;
         const view = { ...toView(this.snapshot), blocks:this.blocks, readOnly:this.snapshot.readOnly,
             copyOnly:this.writer?.copyOnly };
         this.message = { type:'document',view,revision:++this.revision,nextId:this.nextId,origin,ack };
+        this.runtime?.edited(this.revision,reload);
         this.updates.fire(this.message);
     }
 
@@ -66,7 +75,7 @@ class MlxDocument implements vscode.CustomDocument {
             this.nextId = recovery?.nextId ?? doc.blocks.length;
             this.hash = recovery?.hash ?? digest(bytes);
             this.backupId = undefined;
-            this.publish();
+            this.publish(undefined,undefined,true);
         } catch (error) {
             if (this.closed) return;
             // A failed revert must keep unsaved work and the last good snapshot.
@@ -117,11 +126,26 @@ class MlxDocument implements vscode.CustomDocument {
     }
 
     async receive(input:unknown,send:(message:Response)=>void,origin='') {
-        if (this.closed || !isRequest(input)) return;
+        if (this.closed) return;
         const notice = (text:string)=>send({type:'notice',text});
+        if (runtimeRequest(input)) {
+            const runtime = this.runtime;
+            if (!runtime || !vscode.workspace.isTrusted) return notice('请在受信任的本地工作区运行');
+            if (input.type==='showRuntime') {
+                await vscode.commands.executeCommand('matlabLiveScript.runtime.focus');
+            } else if (input.type==='stop') await runtime.stop();
+            else if (input.type==='run') {
+                if (!this.writer || input.revision!==this.revision || this.active) return notice('文档状态已改变或只读，请检查后重试');
+                try { await runtime.start(plan(this.blocks,input.scope,input.id)); }
+                catch(e) { notice((e as Error).message); }
+            }
+            return;
+        }
+        if (!isRequest(input)) return;
         if (input.type === 'ready') {
             if (this.message) send(this.message);
             else await this.refresh();
+            if (this.runtime) send({type:'runtime',state:this.runtime.state});
         } else if (input.type === 'refresh') {
             if (this.snapshot && this.blocks!==this.saved) return notice('有未保存的更改，请先保存或使用 VS Code 还原文件');
             await this.refresh();
@@ -167,6 +191,7 @@ class MlxDocument implements vscode.CustomDocument {
     }
     dispose() {
         this.closed = true;
+        this.manager?.close(this.uri,this.runtime);
         this.updates.dispose();
         this.snapshot = undefined;
         this.message = undefined;
@@ -177,10 +202,10 @@ class MlxDocument implements vscode.CustomDocument {
 export class MlxEditorProvider implements vscode.CustomEditorProvider<MlxDocument> {
     private changes = new vscode.EventEmitter<Change>();
     readonly onDidChangeCustomDocument = this.changes.event;
-    constructor(private readonly extensionUri:vscode.Uri,private readonly backups='') {}
+    constructor(private readonly extensionUri:vscode.Uri,private readonly backups='',private manager?:RuntimeManager) {}
     dispose() { this.changes.dispose(); }
     openCustomDocument(uri:vscode.Uri,context?:vscode.CustomDocumentOpenContext) {
-        return new MlxDocument(uri,e=>this.changes.fire(e),this.backups,context?.backupId);
+        return new MlxDocument(uri,e=>this.changes.fire(e),this.backups,context?.backupId,this.manager);
     }
     saveCustomDocument(d:MlxDocument,t:vscode.CancellationToken) { return d.save(d.uri,t); }
     saveCustomDocumentAs(d:MlxDocument,u:vscode.Uri,t:vscode.CancellationToken) { return d.save(u,t,true); }
@@ -197,7 +222,8 @@ export class MlxEditorProvider implements vscode.CustomEditorProvider<MlxDocumen
         const send = (message: Response) => { void web.postMessage(message); };
         const changes = doc.onChange(send);
         const messages = web.onDidReceiveMessage(input => doc.receive(input, send, panelId));
-        panel.onDidDispose(() => { changes.dispose(); messages.dispose(); });
+        const focus = panel.onDidChangeViewState(()=>this.manager?.render());
+        panel.onDidDispose(() => { changes.dispose(); messages.dispose(); focus.dispose(); });
         web.html = `<!doctype html><html lang="zh-CN"><head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src ${web.cspSource} 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'">

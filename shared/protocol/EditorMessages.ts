@@ -1,4 +1,5 @@
 import type { Edit } from '../model/Editing';
+import type { RuntimeState } from './Runtime';
 import type { ReaderView } from '../model/Document';
 
 export type Request =
@@ -6,6 +7,7 @@ export type Request =
     | { type: 'edit'; revision:number; edit:Edit; sequence:number; parent?:number }
     | { type: 'image' | 'copy'; id: number; revision: number };
 export type Response =
+    | { type:'runtime'; state:RuntimeState }
     | { type: 'document'; view: ReaderView; revision: number; nextId:number; ack?:number; origin?:string }
     | { type: 'image'; id: number; uri: string; revision: number }
     | { type: 'copied'; id: number; revision: number }

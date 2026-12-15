@@ -1,0 +1,28 @@
+body { padding: 12px 14px; color:var(--vscode-foreground); }
+main { max-width: 540px; }
+.row,.pair { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+strong { font-size: 15px; }
+strong::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--vscode-descriptionForeground); margin-right:8px; }
+strong[data-phase="Ready"]::before { background:var(--vscode-charts-green); }
+strong[data-phase="Running"]::before, strong[data-phase="Starting"]::before { background:var(--vscode-charts-blue); }
+strong[data-phase="Error"]::before { background:var(--vscode-errorForeground); }
+h3 { font-size:11px; text-transform:uppercase; letter-spacing:.07em; margin:21px 0 6px; }
+p,span,h3 { color:var(--vscode-descriptionForeground); }
+.value,p { overflow-wrap:anywhere; line-height:1.55; }
+.notice { color:var(--vscode-editorWarning-foreground); }
+button { width:100%; margin-top:7px; padding:6px; background:var(--vscode-button-secondaryBackground); color:var(--vscode-button-secondaryForeground); border:1px solid var(--vscode-button-border,transparent); cursor:pointer; }
+button:hover { background:var(--vscode-button-secondaryHoverBackground); }
+.primary { color:var(--vscode-button-foreground); background:var(--vscode-button-background); }
+.primary:hover { background:var(--vscode-button-hoverBackground); }
+button:focus-visible { outline:1px solid var(--vscode-focusBorder); }
+.pair button { flex:1; white-space:nowrap; }
+.value + button { margin-top:12px; }
+.variables { margin:18px 0 8px; padding-top:10px; border-top:1px solid var(--vscode-panel-border); }
+.variables h3 { margin:0; }
+.variables button { width:auto; margin:0; background:none; color:var(--vscode-textLink-foreground); }
+.scroll { overflow:auto; }
+table { border-collapse:collapse; width:100%; font:12px var(--vscode-editor-font-family); }
+th,td { text-align:left; padding:6px 8px 6px 0; white-space:nowrap; }
+th { font: 12px var(--vscode-font-family); color:var(--vscode-descriptionForeground); }
+td { border-top:1px solid var(--vscode-panel-border); }
+td:first-child { color:var(--vscode-textLink-foreground); }

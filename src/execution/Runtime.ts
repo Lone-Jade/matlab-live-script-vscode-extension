@@ -19,7 +19,8 @@ export function plan(blocks:Block[], scope:Scope, id:number) {
         throw Error('所选范围含任务、未知对象或局部函数。请单独运行可识别的代码块，或使用 MATLAB 打开。');
     const cells = selected.filter(b=>b.kind==='code' && b.content.trim());
     if (!cells.length) throw Error('没有可运行的代码');
-    return cells.map(b=>({id:b.id,source:b.content,ordinal:blocks.slice(0,blocks.indexOf(b)+1).filter(x=>x.kind==='code').length}));
+    const ordinals = new Map(blocks.filter(b=>b.kind==='code').map((b,i)=>[b.id,i+1]));
+    return cells.map(b=>({id:b.id,source:b.content,ordinal:ordinals.get(b.id)!}));
 }
 
 type Launch = (exit:(e:Error)=>void)=>{bridge:Transport;root:string};
@@ -45,7 +46,8 @@ export class Runtime {
     }
     private invalidate() {
         const results = {...this.state.results};
-        for (const [key,r] of Object.entries(results)) results[Number(key)] = {...r,stale:true};
+        for (const [key,r] of Object.entries(results)) results[Number(key)] = {...r,stale:true,
+            status:r.status==='running' && !this.bridge ? 'cancelled' : r.status};
         return results;
     }
     edited(revision:number,reload=false) {
@@ -121,8 +123,13 @@ export class Runtime {
 
     private async sync(bridge:Transport) {
         const directory = await bridge.call<string>('getCurrentDirectory');
-        const workspace = await bridge.call<Pick<RuntimeState,'variables'|'total'>>('getWorkspace');
-        if (bridge===this.bridge) this.update({directory,...workspace});
+        try {
+            const workspace = await bridge.call<Pick<RuntimeState,'variables'|'total'>>('getWorkspace');
+            if (bridge===this.bridge) this.update({directory,...workspace});
+        } catch(e) {
+            // A workspace inspection failure should not discard a successful computation.
+            if (bridge===this.bridge) this.update({directory,variables:[],total:0,message:'变量读取失败 · '+reason(e)});
+        }
     }
 
     async refresh(directory?:string) {
@@ -130,9 +137,9 @@ export class Runtime {
         if (!bridge || this.state.phase!=='Ready' || this.refreshing) return;
         this.refreshing = true;
         try {
+            this.update({message:undefined});
             if (directory) await bridge.call('setCurrentDirectory',{directory});
             await this.sync(bridge);
-            if (bridge===this.bridge) this.update({message:undefined});
         } catch(e) {
             if (bridge===this.bridge) this.update({message:reason(e)});
         } finally { this.refreshing = false; }

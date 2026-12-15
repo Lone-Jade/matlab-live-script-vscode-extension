@@ -3,6 +3,8 @@ const fs = require('node:fs');
 const { createHash } = require('node:crypto');
 const vscode = require('vscode');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { zipSync, strToU8 } = require('fflate');
 
 exports.run = async () => {
     const root = process.env.MATLAB_ROOT;
@@ -21,6 +23,27 @@ exports.run = async () => {
         throw new Error('未找到预期编辑器 ' + JSON.stringify(active()));
     };
     const reader = () => active()?.viewType === 'matlabLiveScript.reader';
+    if (process.platform==='win32') {
+        const engines = ()=>execFileSync('tasklist.exe',['/FO','CSV','/NH'],{windowsHide:true}).toString()
+            .split('\n').filter(line=>/^"(matlab|python)\.exe"/i.test(line)).map(line=>line.split(',')[1]);
+        const previous = engines();
+        const template = require('../../src/mlx/package/blank.json');
+        const bytes = zipSync(Object.fromEntries(Object.entries(template).map(([k,x])=>[k,strToU8(x)])));
+        const out = path.resolve(__dirname,'../../test-results');
+        fs.mkdirSync(out,{recursive:true});
+        const folder = fs.mkdtempSync(path.join(out,'lazy-'));
+        for (let i=0;i<10;i++) {
+            const file = path.join(folder,i+'.mlx');
+            fs.writeFileSync(file,bytes);
+            await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.file(file),'matlabLiveScript.reader',{preview:false});
+        }
+        await waitFor(()=>vscode.window.tabGroups.activeTabGroup.tabs.filter(t=>t.input?.viewType==='matlabLiveScript.reader').length===10);
+        await vscode.commands.executeCommand('matlabLiveScript.runtime.focus');
+        await new Promise(resolve=>setTimeout(resolve,1200));
+        assert.deepEqual(engines().filter(id=>!previous.includes(id)),[]);
+        console.log('Lazy start PASS: 10 documents and Runtime view, no new Python or MATLAB process');
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    }
     await vscode.commands.executeCommand('vscode.open', uri);
     await waitFor(() => ext.isActive && reader());
     await vscode.commands.executeCommand('workbench.action.splitEditorRight');

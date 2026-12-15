@@ -50,7 +50,7 @@ class Output(io.StringIO):
 
 
 def variables(eng):
-    rows = json.loads(eng.eval("jsonencode(whos)", nargout=1))
+    rows = json.loads(eng.eval("builtin('jsonencode',builtin('whos'))", nargout=1))
     if isinstance(rows, dict):
         rows = [rows]
     summary = []

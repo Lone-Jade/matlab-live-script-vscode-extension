@@ -6,3 +6,8 @@
 !dist/extension.cjs
 !dist/web/reader.js
 !dist/web/reader.css
+!resources/runtime.js
+!resources/runtime.css
+!resources/runtime.svg
+!python/bridge/main.py
+!python/bridge/environment.py

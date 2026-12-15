@@ -1,0 +1,152 @@
+import * as vscode from 'vscode';
+import { basename, dirname, join } from 'node:path';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { detect } from '../bridge/Environment';
+import { diagnose, PythonBridge } from '../bridge/PythonBridge';
+import { Runtime } from './Runtime';
+import { busy, type RuntimeState } from '../../shared/protocol/Runtime';
+
+interface Entry {
+    uri:vscode.Uri;
+    runtime:Runtime;
+    token:string;
+}
+
+export class RuntimeManager {
+    private entries = new Map<string,Entry>();
+    private closing = new Set<Promise<void>>();
+    private status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right,85);
+    private stop = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right,84);
+    private sidebar?:vscode.WebviewView;
+    private folder:string;
+    private timer?:NodeJS.Timeout;
+
+    constructor(context:vscode.ExtensionContext) {
+        this.folder = join(context.extensionPath,'python','bridge');
+        this.status.name = 'MATLAB Runtime';
+        this.status.command = 'matlabLiveScript.runtime.focus';
+        this.stop.text = '$(debug-stop) Stop';
+        this.stop.name = 'Stop MATLAB';
+        this.stop.command = 'matlabLiveScript.stop';
+        const tabs = vscode.window.tabGroups;
+        context.subscriptions.push(this.status,this.stop,
+            vscode.commands.registerCommand('matlabLiveScript.stop',()=>this.active()?.runtime.stop()),
+            tabs.onDidChangeTabs(()=>this.render()),tabs.onDidChangeTabGroups(()=>this.render()),
+            vscode.window.registerWebviewViewProvider('matlabLiveScript.runtime',{
+                resolveWebviewView:view=>{
+                    this.sidebar = view;
+                    const web = view.webview;
+                    const root = vscode.Uri.joinPath(context.extensionUri,'resources');
+                    web.options = {enableScripts:true,localResourceRoots:[root]};
+                    const nonce = randomBytes(24).toString('base64');
+                    const asset = (name:string)=>web.asWebviewUri(vscode.Uri.joinPath(root,name));
+                    const listen = web.onDidReceiveMessage(msg=>this.action(msg).catch(e=>vscode.window.showErrorMessage(String(e))));
+                    view.onDidDispose(()=>{listen.dispose();if(this.sidebar===view) this.sidebar=undefined;});
+                    web.html = `<!doctype html><html><head>
+<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${web.cspSource}; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="${asset('runtime.css')}"></head>
+<body><main>请选择一个 Live Script 文档</main><script nonce="${nonce}" src="${asset('runtime.js')}"></script></body></html>`;
+                }
+            }),
+            vscode.commands.registerCommand('matlabLiveScript.diagnose',async()=>{
+                try {
+                    const d = await diagnose(this.folder,this.environment());
+                    void vscode.window.showInformationMessage(
+                        'MATLAB '+d.release+' · Engine '+d.engine+' · Python '+d.version+' · '+d.python+' · '+d.root);
+                } catch(e) { void vscode.window.showErrorMessage(String(e)); }
+            })
+        );
+    }
+
+    private environment() {
+        if (!vscode.workspace.isTrusted) throw Error('请在受信任工作区使用 MATLAB');
+        const c = vscode.workspace.getConfiguration('matlabLiveScript');
+        return detect({pythonPath:c.get<string>('pythonPath'),matlabRoot:c.get<string>('matlabRoot')});
+    }
+
+    open(uri:vscode.Uri,notify:(state:RuntimeState)=>void) {
+        if (uri.scheme!=='file' || !vscode.workspace.isTrusted) return;
+        const root = vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath ?? dirname(uri.fsPath);
+        const runtime = new Runtime(root,exit=>{
+            const env = this.environment();
+            return {bridge:new PythonBridge(this.folder,env,exit),root:env.matlabRoot};
+        },state=>{ notify(state); this.render(); });
+        this.entries.set(uri.toString(),{uri,runtime,token:randomUUID()});
+        this.render();
+        return runtime;
+    }
+
+    close(uri:vscode.Uri,runtime?:Runtime) {
+        if (!runtime) return;
+        if (this.entries.get(uri.toString())?.runtime===runtime) this.entries.delete(uri.toString());
+        const wait = runtime.close();
+        this.closing.add(wait);
+        void wait.finally(()=>this.closing.delete(wait));
+        this.render();
+    }
+
+    private active() {
+        const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+        if (input instanceof vscode.TabInputCustom && input.viewType==='matlabLiveScript.reader')
+            return this.entries.get(input.uri.toString());
+    }
+
+    render() {
+        const entry = this.active();
+        if (this.timer) clearInterval(this.timer);
+        this.stop.hide();
+        if (!entry) {
+            this.status.hide();
+            void this.sidebar?.webview.postMessage(null);
+            return;
+        }
+        const {uri,runtime,token} = entry;
+        const {results,...state} = runtime.state;
+        const title = basename(uri.fsPath);
+        const update = ()=>{
+            const elapsed = state.since ? ' · '+((Date.now()-state.since)/1000).toFixed(1)+' s' : '';
+            const icon = busy(state.phase)?'$(sync~spin)':state.phase==='Ready'?'$(pass-filled)':state.phase==='Error'?'$(warning)':'$(circle-outline)';
+            this.status.text = icon+' MATLAB '+(state.release ?? '')+' · '+state.phase+(state.current?' '+state.current:'')+elapsed+
+                (state.phase==='Ready'?' · Isolated · '+state.total+' Variables':'');
+            this.status.tooltip = [title,state.directory,state.message,'打开 MATLAB Runtime'].filter(Boolean).join('\n');
+            this.status.show();
+        };
+        update();
+        if (state.phase==='Running'||state.phase==='Starting') this.stop.show();
+        if (state.since) this.timer = setInterval(update,500);
+        void this.sidebar?.webview.postMessage({state,title,token});
+    }
+
+    private async action(msg:{action:string;token?:string}) {
+        if (msg?.action==='ready') return this.render();
+        const entry = this.active();
+        if (!entry || entry.token!==msg?.token || !vscode.workspace.isTrusted) return;
+        const r = entry.runtime;
+        if (msg.action==='stop') return r.stop();
+        if (busy(r.state.phase)) return;
+        switch(msg.action) {
+            case 'start': return r.start();
+            case 'refresh': return r.refresh();
+            case 'root': return r.refresh(r.root);
+            case 'change': {
+                const dirs = await vscode.window.showOpenDialog({canSelectFiles:false,canSelectFolders:true,
+                    canSelectMany:false,defaultUri:vscode.Uri.file(r.state.directory ?? r.root)});
+                if (dirs?.[0]?.scheme==='file' && entry===this.active()) await r.refresh(dirs[0].fsPath);
+                break;
+            }
+            case 'disconnect':
+            case 'restart': {
+                const answer = await vscode.window.showWarningMessage('当前文档的 MATLAB 变量将丢失。',{modal:true},'继续');
+                if (!answer || entry!==this.active() || busy(r.state.phase)) return;
+                await r.close();
+                if (msg.action==='restart' && this.entries.get(entry.uri.toString())===entry) await r.start();
+            }
+        }
+    }
+
+    async shutdown() {
+        for (const {uri,runtime} of this.entries.values()) this.close(uri,runtime);
+        if (this.timer) clearInterval(this.timer);
+        await Promise.all(this.closing);
+    }
+}
