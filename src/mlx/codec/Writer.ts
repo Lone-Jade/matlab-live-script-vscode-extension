@@ -1,0 +1,138 @@
+import { zipSync } from 'fflate';
+import { isDeepStrictEqual } from 'node:util';
+import type { Block, Control, ParsedDocument } from '../../../shared/model/Document';
+import { cdata, richXml, xml } from '../../../shared/model/Markdown';
+import { literal } from '../../../shared/model/Editing';
+import { child, parseXml, type Element } from '../parser/Xml';
+import { MC, properties } from '../parser/Editable';
+import { emptyOutput } from '../package/Blank';
+import { OpcPackage } from '../package/OpcPackage';
+import { TypeScriptMlxCodec } from './TypeScriptMlxCodec';
+
+const documentPath = 'matlab/document.xml', outputPath = 'matlab/output.xml';
+type Patch = { start:number; end:number; value:string };
+function patch(source:string, edits:Patch[], base = 0) {
+    for (const {start,end,value} of edits.sort((a,b)=>b.start-a.start))
+        source = source.slice(0,start-base)+value+source.slice(end-base);
+    return source;
+}
+function controlXml(c:Control, code:string, source:string, node?:Element) {
+    const text = code.slice(c.start,c.end);
+    if (c.invalid || text !== literal(c)) throw Error('控件定位失效，请撤销修改或解除该控件绑定');
+    const position = (offset:number) => {
+        const lines = code.slice(0,offset).split('\n');
+        return [lines.length-1,lines.at(-1)!.length];
+    };
+    const [startOffsetLine,startColumn] = position(c.start);
+    const [endOffsetLine,endColumn] = position(c.end);
+    const attrs:Record<string,string|number> = { text,startOffsetLine,startColumn,endOffsetLine,endColumn };
+    if (node) {
+        const custom = child(child(node,'Choice',MC),'customXml','http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+        const old = properties(custom);
+        const context = JSON.parse(old.get('context')!);
+        if (!isDeepStrictEqual(context.data,c.data)) attrs.context = JSON.stringify({...context,data:c.data});
+        const edits:Patch[] = [];
+        for (const el of child(custom,'customXmlPr')!.children) {
+            const name = el.attrs.get('name')!;
+            if (!Object.hasOwn(attrs,name) || String(attrs[name]) === old.get(name)) continue;
+            const raw = source.slice(el.start,el.end);
+            if (!/w:val="[^"]*"/.test(raw)) throw Error('无法更新控件属性');
+            edits.push({...el,value:raw.replace(/w:val="[^"]*"/,()=>'w:val="'+xml(String(attrs[name]))+'"')});
+        }
+        return patch(source.slice(node.start,node.end),edits,node.start);
+    }
+    const version = c.type === 'slider' || c.type === 'comboBox' ? 'R2018a' : 'R2019a';
+    attrs.context = JSON.stringify({type:c.type,data:c.data});
+    return '<mc:AlternateContent xmlns:mc="'+MC+'"><mc:Choice Requires="'+version+
+        '"><w:customXml w:element="livecontrol"><w:customXmlPr>'+
+        Object.entries(attrs).map(([k,v])=>'<w:attr w:name="'+k+'" w:val="'+xml(String(v))+'"/>').join('')+
+        '</w:customXmlPr></w:customXml></mc:Choice><mc:Fallback/></mc:AlternateContent>';
+}
+function serializeBlock(b:Block, old:Block|undefined, source:string, el?:Element) {
+    if (el && old && (old.locked || isDeepStrictEqual(old,b))) return source.slice(el.start,el.end);
+    if (b.kind === 'break') return '<w:p><w:pPr><w:sectPr/></w:pPr></w:p>';
+    if (b.markdown !== undefined) {
+        const rich = richXml(b.markdown);
+        // Keep paragraph properties (e.g. alignment) for a single unchanged style.
+        const props = el && child(el,'pPr');
+        if (props && old?.style !== 'ListParagraph' && rich.indexOf('<w:p>',1) < 0 &&
+            rich.startsWith('<w:p><w:pPr><w:pStyle w:val="'+old?.style+'"/>'))
+            return rich.replace(/<w:pPr>.*?<\/w:pPr>/,()=>source.slice(props.start,props.end));
+        return rich;
+    }
+    if (b.kind !== 'code') throw Error('未知块不能重新生成');
+    const controls = b.controls ?? [];
+    if (!el) return '<w:p><w:pPr><w:pStyle w:val="code"/></w:pPr><w:r><w:t>'+cdata(b.content)+
+        '</w:t></w:r>'+controls.map(c=>controlXml(c,b.content,source)).join('')+'</w:p>';
+    const text = child(child(el,'r'),'t')!;
+    const edits:Patch[] = [];
+    if (old?.content !== b.content) edits.push({...text,value:'<w:t>'+cdata(b.content)+'</w:t>'});
+    el.children.filter(n=>n.name==='AlternateContent').forEach((n,i)=>{
+        const control = controls.find(c=>c.original===i);
+        edits.push({...n,value:control ? controlXml(control,b.content,source,n) : ''});
+    });
+    const added = controls.filter(c=>c.original==null).map(c=>controlXml(c,b.content,source)).join('');
+    if (added) edits.push({start:el.end-6,end:el.end-6,value:added});
+    return patch(source.slice(el.start,el.end),edits,el.start);
+}
+
+export class Writer {
+    private constructor(readonly original:Uint8Array, readonly doc:ParsedDocument, private source:string,
+        private body:Element, readonly copyOnly?:string) {}
+
+    static async open(bytes:Uint8Array, doc:ParsedDocument) {
+        const pkg = await OpcPackage.open(bytes);
+        try {
+            const rels = parseXml(await pkg.xml('_rels/.rels'));
+            for (const path of [documentPath,outputPath]) {
+                if (!rels.children.some(n=>n.attrs.get('Target')===path &&
+                    n.attrs.get('Type')?.endsWith('/'+path.slice(7,-4)) && !n.attrs.has('TargetMode')))
+                    throw Error('非标准部件路径，仅支持阅读');
+            }
+            const source = await pkg.xml(documentPath);
+            const root = parseXml(source), body = child(root,'body')!;
+            if (!source.includes('<w:body>') || !source.includes('</w:body>') ||
+                body.children.length !== doc.blocks.length || body.children.some(n=>n.name==='sdt') ||
+                /<!--|<\?(?!xml )/.test(source) || body.text.trim() || doc.entries.some(p=>/signature/i.test(p)))
+                throw Error('文档包含未验证的容器或签名，仅支持阅读');
+            let copyOnly:string|undefined;
+            if (doc.release !== 'R2025a' || doc.blocks.some(b=>b.locked)) copyOnly = '此版本或结构尚未验证';
+            const output = await pkg.xml(outputPath);
+            if (doc.outputs.length || doc.regions.length || output.trim() !== emptyOutput.trim())
+                copyOnly = '原文件包含历史结果或其他输出配置';
+            return new Writer(bytes,doc,source,body,copyOnly);
+        } finally { pkg.close(); }
+    }
+
+    async encode(blocks:Block[], cleanCopy=false) {
+        if (!cleanCopy && isDeepStrictEqual(blocks,this.doc.blocks)) return this.original;
+        if (!cleanCopy && this.copyOnly) throw Error(this.copyOnly+'，请另存无结果副本');
+        const {source,body} = this;
+        const content = blocks.map(b=>serializeBlock(b,this.doc.blocks[b.id],source,body.children[b.id])).join('');
+        const result = source.slice(0,body.start+8)+content+source.slice(body.end-9);
+        const parts:Record<string,Uint8Array> = Object.create(null);
+        const pkg = await OpcPackage.open(this.original);
+        try {
+            for (const [path,entry] of pkg.entries) {
+                if (path.split('/').some(p=>['__proto__','constructor','prototype'].includes(p))) throw Error('不支持该部件名');
+                parts[entry.fileName] = await pkg.bytes(path);
+            }
+        } finally { pkg.close(); }
+        parts[documentPath] = Buffer.from(result);
+        if (cleanCopy) parts[outputPath] = Buffer.from(emptyOutput);
+        const bytes = zipSync(parts,{level:6});
+        const check = await new TypeScriptMlxCodec().readPackage(bytes);
+        const codes = (bs:Block[]) => bs.filter(b=>b.kind==='code').map(b=>[b.content,
+            b.controls?.map(c=>[c.type,c.start,c.end,c.data]) ?? []]);
+        if (!isDeepStrictEqual(codes(blocks),codes(check.blocks)) || check.outputs.length || check.regions.length)
+            throw Error('回读校验失败，未写入文件');
+        const verify = await OpcPackage.open(bytes);
+        try {
+            if (verify.entries.size !== Object.keys(parts).length) throw Error('部件数量改变');
+            for (const [path,entry] of verify.entries) {
+                if (!(await verify.bytes(path)).equals(parts[entry.fileName])) throw Error('部件校验失败');
+            }
+        } finally { verify.close(); }
+        return bytes;
+    }
+}
