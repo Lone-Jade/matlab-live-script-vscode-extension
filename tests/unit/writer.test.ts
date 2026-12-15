@@ -61,3 +61,59 @@ for (const [sample,type,value] of [['SolarPanelEstimator','slider','22'],['RealT
         expect(readFileSync(file).equals(bytes)).toBe(true);
     });
 }
+
+it('Live Task 只能展示，编辑其他代码时逐字保留任务 XML',async()=>{
+    const parts = unzipSync(blankPackage());
+    const task = '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'+
+        '<mc:Choice Requires="R2019b"><w:p><w:customXml w:element="LiveAppIntegratedInline">'+
+        '<w:customXmlPr><w:attr w:name="taskID" w:val="Example"/><w:attr w:name="appState" w:val="{}"/>'+
+        '</w:customXmlPr></w:customXml></w:p></mc:Choice><mc:Fallback/></mc:AlternateContent>';
+    const key = 'matlab/document.xml';
+    parts[key] = Buffer.from(Buffer.from(parts[key]).toString().replace('</w:body>',task+'</w:body>'));
+    const bytes = zipSync(parts), doc = await read(bytes);
+    const writer = await Writer.open(bytes,doc);
+    expect(doc.blocks[1].content).toContain('Live Task · Example');
+    expect(()=>applyEdit(doc.blocks,{op:'remove',id:1},2)).toThrow();
+    const next = applyEdit(doc.blocks,{op:'change',id:0,text:'y=1;'},2);
+    await expect(writer.encode(next)).rejects.toThrow('副本');
+    expect(Buffer.from(unzipSync(await writer.encode(next,true))[key]).toString()).toContain(task);
+});
+
+it('分节、链接与列表可重开',async()=>{
+    const bytes = blankPackage(), doc = await read(bytes);
+    const w = await Writer.open(bytes,doc);
+    let blocks = applyEdit(doc.blocks,{op:'insert',kind:'text',id:-1},1);
+    blocks = applyEdit(blocks,{op:'change',id:1,text:'# 示例\n\n## 参数\n\n**设置** 与 *说明*，`x` [链接](https://example.org)\n\n- A\n- B\n\n1. 第一步\n2. 第二步'},2);
+    blocks = applyEdit(blocks,{op:'insert',id:1,kind:'break'},2);
+    blocks = applyEdit(blocks,{op:'change',id:0,text:'x = 1;'},3);
+    const out = await w.encode(blocks);
+    const d = await read(out);
+    expect(d.blocks.map(b=>b.kind)).toContain('break');
+    if (process.env.MLX_WRITE_TEST) writeFileSync('test-results/Formatted.mlx',out);
+});
+
+it.skipIf(!process.env.MLX_NATIVE_CHECK)('R2025a 桌面编辑器三轮另存后可继续编辑',async()=>{
+    for (const name of ['Signal','Empty','Formatted','EditLight']) {
+        const bytes = readFileSync('test-results/'+name+'Round3.mlx');
+        const doc = await read(bytes);
+        const writer = await Writer.open(bytes,doc);
+        expect(writer.copyOnly).toBeUndefined();
+        const code = doc.blocks.find(b=>b.kind==='code')!;
+        if (name==='Formatted') {
+            expect(doc.blocks.filter(b=>b.style==='ListParagraph')).toHaveLength(4);
+            expect(doc.blocks.some(b=>b.markdown?.includes('https://example.org'))).toBe(true);
+            expect(doc.blocks.some(b=>b.kind==='break')).toBe(true);
+        }
+        if (name==='Signal'||name==='EditLight') {
+            expect(code.controls?.slice(0,4).map(c=>c.type)).toEqual(['slider','comboBox','checkBox','editField']);
+            expect(doc.blocks.some(b=>b.markdown?.includes('\\frac'))).toBe(true);
+        }
+        if (name==='EditLight') {
+            expect(code.content).toContain('saved from VS Code');
+            expect(doc.blocks.some(b=>b.markdown?.includes('能量'))).toBe(true);
+        }
+        const changed = applyEdit(doc.blocks,{op:'change',id:code.id,text:'% 回读\n'+code.content},doc.blocks.length);
+        const out = await writer.encode(changed);
+        expect((await read(out)).blocks[code.id].content).toBe('% 回读\n'+code.content);
+    }
+});

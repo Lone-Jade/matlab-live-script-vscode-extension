@@ -98,7 +98,8 @@ export class Writer {
             let copyOnly:string|undefined;
             if (doc.release !== 'R2025a' || doc.blocks.some(b=>b.locked)) copyOnly = '此版本或结构尚未验证';
             const output = await pkg.xml(outputPath);
-            if (doc.outputs.length || doc.regions.length || output.trim() !== emptyOutput.trim())
+            const clean = /^<embeddedOutputs><metaData><evaluationState>manual<\/evaluationState><layoutState>code<\/layoutState><outputStatus>ready<\/outputStatus>(?:<splitterState><proportion>[\d.]+<\/proportion><\/splitterState>)?<\/metaData><outputArray type="array"\/><regionArray type="array"\/><\/embeddedOutputs>$/;
+            if (doc.outputs.length || doc.regions.length || !clean.test(output.replace(/^<\?xml[^>]+>\s*/, '').trim()))
                 copyOnly = '原文件包含历史结果或其他输出配置';
             return new Writer(bytes,doc,source,body,copyOnly);
         } finally { pkg.close(); }

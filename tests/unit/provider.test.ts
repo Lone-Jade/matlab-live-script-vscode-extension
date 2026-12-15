@@ -1,3 +1,4 @@
+import { blankPackage } from '../../src/mlx/package/Blank';
 import { expect, it, vi } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
 import type * as vscode from 'vscode';
@@ -9,7 +10,7 @@ const mocks = vi.hoisted(() => ({
     copy: vi.fn(), read: vi.fn(), stat: vi.fn(async () => ({ size: 1000 }))
 }));
 vi.mock('vscode', () => ({
-    workspace: { fs: { stat: mocks.stat, readFile: mocks.read } },
+    Uri:{parse:(s:string)=>s}, workspace: { isTrusted:true, fs: { writeFile:vi.fn(), stat: mocks.stat, readFile: mocks.read } },
     env: { clipboard: { writeText: mocks.copy } },
     EventEmitter: class {
         listeners = new Set<(message: Response) => void>();
@@ -49,4 +50,42 @@ it('分屏共享快照、复制来自宿主的代码、拒绝过期或伪造的�
     await doc.receive({type:'ready'}, view);
     expect(mocks.read).toHaveBeenCalledTimes(3);
     expect(mocks.copy).toHaveBeenCalledTimes(1);
+});
+
+it('宿主处理撤销、重做、冲突、热退出恢复和还原',async()=>{
+    const uri = {scheme:'file'} as vscode.Uri;
+    const provider = new MlxEditorProvider(uri);
+    const change = vi.fn();
+    provider.onDidChangeCustomDocument(change);
+    const doc = provider.openCustomDocument(uri);
+    mocks.read.mockResolvedValue(blankPackage());
+    const send = vi.fn();
+    doc.onChange(send);
+    await doc.receive({type:'ready'},send);
+    const edit = {type:'edit',revision:1,sequence:1,edit:{op:'change',id:0,text:'x = 42;'}};
+    await doc.receive(edit,send,'panel');
+    expect(change).toHaveBeenCalledTimes(1);
+    const content = ()=>send.mock.calls.filter(([m])=>m.type==='document').at(-1)![0].view.blocks[0].content;
+    expect(content()).toBe('x = 42;');
+    await doc.receive(edit,send,'stale');
+    await doc.receive({...edit,revision:2,parent:1,sequence:2},send,'stale');
+    expect(change).toHaveBeenCalledTimes(1);
+    const event = change.mock.calls[0][0];
+    event.undo();
+    expect(content()).toBe('');
+    event.redo();
+    expect(content()).toBe('x = 42;');
+    const backup = await doc.backup(uri);
+    const api = await import('vscode');
+    mocks.read.mockResolvedValueOnce(vi.mocked(api.workspace.fs.writeFile).mock.calls[0][1]);
+    const restored = provider.openCustomDocument(uri,{backupId:backup.id,untitledDocumentData:undefined});
+    restored.onChange(send);
+    await restored.receive({type:'ready'},send);
+    expect(content()).toBe('x = 42;');
+    mocks.read.mockResolvedValueOnce(strToU8('corrupt'));
+    await expect(restored.revert()).rejects.toThrow();
+    expect(content()).toBe('x = 42;');
+    await restored.revert();
+    expect(content()).toBe('');
+    provider.dispose();
 });

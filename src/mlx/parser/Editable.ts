@@ -75,7 +75,7 @@ export function describeBlock(b: Block, el: Element, xml:string) {
         }
         if (props?.children.some(n=>!['pStyle','jc','numPr'].includes(n.name)) ||
             /<!--|<\?|w:(?:bookmark|drawing|object)/.test(xml.slice(el.start,el.end))) throw Error();
-        const prefix = b.style === 'ListParagraph' ?
+        const prefix = b.style === 'heading3' ? '#### ' : b.style === 'ListParagraph' ?
             (child(child(props,'numPr'),'numId')?.attrs.get('val') === '2' ? '1. ' : '- ') :
             ({title:'# ',heading:'## ',subheading:'### ',text:'',break:''})[b.kind];
         const text = el.children.filter(n=>n.name!=='pPr').map(inline).join('');
