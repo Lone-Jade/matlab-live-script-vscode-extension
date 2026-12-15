@@ -1,6 +1,6 @@
 # MATLAB Live Script Editor
 
-在 Microsoft VS Code 桌面版离线阅读和编辑 MATLAB Live Script（.mlx）。不需要 Python 或 MATLAB。普通 .m 文件仍由原来的编辑器处理。
+在 Microsoft VS Code 桌面版离线阅读和编辑 MATLAB Live Script（.mlx）。阅读、编辑和保存无需安装 Python 或 MATLAB。运行需要本地 MATLAB 和匹配的 MATLAB Engine for Python。普通 .m 文件仍由原来的编辑器处理。
 
 ## 开始使用
 
@@ -9,7 +9,29 @@
 - 选中一个块后，使用顶部工具栏在其后插入代码、Markdown 或分节。悬停块上方可拖动、上移、下移、复制或删除。受保护的块保留原文。
 - 点击正文以编辑 Markdown，预览同步显示在下方。支持一至四级标题、粗体、斜体、行内代码、单层列表、HTTP(S) 链接、行内公式 `$x^2$` 和独立公式 `$$x^2$$`。独立公式前后请留空行。预览不打开链接或加载远程图片。
 - 点击代码块的“+ 控件”，设置变量名、标签和初值。滑块可设置上下限和步长，下拉框每行输入“标签 | 值”。赋值追加在当前代码末尾。输入框和选项使用 MATLAB 表达式，字符串需自行加引号。调节控件会同步代码。“×”解除绑定并保留代码。
-- 静态图形支持缩放。图形与文本来自上一次保存的历史结果。按钮和 Live Task 仅展示，不执行 MATLAB 代码。
+- 静态图形支持缩放。图形与文本来自上一次保存的历史结果。文件中原有的按钮和 Live Task 仅展示。调整值控件不自动执行。
+
+## MATLAB Runtime
+
+打开文档或 Runtime 侧栏不会启动 Python 或 MATLAB。在受信任的本地工作区点击 Run、运行本节、Run All 或侧栏 Start MATLAB，才会为这份文档启动独立会话。执行前请检查代码，MATLAB 与当前账户有相同的文件访问权限。
+
+- 点击底部 MATLAB 状态栏可打开侧栏，查看状态、版本、会话、当前目录和变量。每份文档首次启动会占用额外的内存和 MATLAB 许可资源。同一文档分屏共享会话。
+- 在代码块内按 Ctrl+Enter 运行本块，Shift+Enter 运行并跳至下一个代码块，Ctrl+Shift+Enter 运行当前原生分节，Ctrl+Alt+Enter 运行全部。运行使用编辑器中的文本，包括未保存的更改。逐块执行，遇错停止。不要把一个循环拆到多个块。局部函数和 Live Task 请在 MATLAB 里运行。
+- Stop 请求停止，等待 MATLAB 确认。启动中按 Stop 会取消待执行的代码，待启动完成后保留空闲会话。计算中修改文档会让当前块完成，后续块停止，结果标为过期。工作区可能仍有已完成的赋值。
+- 当前目录初始为所属工作区根目录，工作区外文件使用所在文件夹。支持脚本 cd、Change Directory 和 Reset to Workspace Root。重置目录保留变量。
+- Restart MATLAB、Disconnect 或关闭最后一个文档标签会丢弃对应会话的变量。运行结果只存于内存，历史结果单独显示。当前支持文本输出、警告、错误和变量摘要，新图形暂不嵌入编辑器。
+
+### 配置运行环境
+
+Windows 下使用 MATLAB R2025a 时，先在 Conda 终端建立隔离环境。将示例中的 MATLAB_ROOT 替换为安装根目录。
+
+```powershell
+conda create -n matlab-mlx python=3.11 pip setuptools wheel
+conda activate matlab-mlx
+python -m pip install --no-build-isolation "MATLAB_ROOT/extern/engines/python"
+```
+
+扩展查找名为 matlab-mlx 的 Conda 环境，未找到时尝试 PATH 上的 Python。也可以在 VS Code 用户设置中将 `matlabLiveScript.pythonPath` 指向该环境的解释器，并将 `matlabLiveScript.matlabRoot` 设为 MATLAB 安装根目录。多个版本并存时请明确设置这两项。命令“MATLAB Live Script: 检查 Engine 环境”仅运行 Python 元数据检查，不启动 MATLAB，不验证许可证。
 
 ## 保存与恢复
 

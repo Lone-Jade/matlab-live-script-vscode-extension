@@ -2,51 +2,52 @@
 
 ## 环境与边界
 
-本机 MATLAB 为 R2025a 25.1.0.2943329。默认 Python 3.13 不在该版本支持范围内。计划建立独立 Conda 环境 `matlab-mlx`，使用 Python 3.11 和与 R2025a 匹配的 Engine 包。安装前核对目标解释器、架构、MATLAB 根目录及 Engine 版本。当前尚未创建环境。
+当前实测组合为 R2025a 25.1.0.2943329、独立 Conda 环境 matlab-mlx、64 位 Python 3.11.18 和 matlabengine 25.1。系统 Python 未修改。安装与配置见 [运行指南](../resources/README.md)。
 
 [Python 兼容表](https://www.mathworks.com/support/requirements/python-compatibility.html) · [安装指南](https://www.mathworks.com/help/matlab/matlab_external/install-the-matlab-engine-for-python.html) · [Engine API](https://www.mathworks.com/help/matlab/apiref/matlab.engine.matlabengine-class.html)
 
 ## 会话与通信
 
-扩展宿主直接启动长期 Python 子进程，使用标准输入输出的 UTF-8 单行 JSON-RPC 2.0 消息。协议流与诊断日志分开，脚本文本以参数传递。默认不开放网络端口。大图通过扩展拥有的临时目录按 ID 读取，限制路径和尺寸。
+扩展宿主直接启动长期 Python 子进程，使用标准输入输出的 UTF-8 单行 JSON-RPC 2.0 消息。协议流与诊断日志分开，脚本文本以参数传递。扩展不监听网络端口。每份本地受信任文档对应一个 Runtime，首次显式运行或 Start MATLAB 时才创建 PythonBridge。解释器以隔离模式和 UTF-8 启动，使用绝对路径调用随包脚本。配置项只接受机器级设置。
 
-| 方法草案 | 输入 | 返回或事件 |
+| 方法 | 输入 | 输出 |
 |---|---|---|
-| connect | 解释器、MATLAB 根目录、会话模式 | 会话 ID、版本、工作目录、所有权 |
-| execute | 执行 ID、文档与修订号、块或节、源码快照 | 排队、开始、文本、警告、异常、图形、结束 |
-| runFile | 已保存文件路径、会话 ID | 文件运行结果，区别于运行内存文本 |
-| interrupt | 执行 ID | 已取消、仍运行或会话失效 |
-| getWorkspace、getVariable | 会话、变量名和请求范围 | 变量摘要、受限分页数据 |
-| getFigures | 会话和执行 ID | 本次新增或更新图形的信息 |
-| disconnect、shutdown | 会话 ID | 断开连接，自有会话才允许退出 MATLAB |
+| connect | 安装根目录、初始工作目录 | MATLAB 版本及当前目录 |
+| execute | 执行 ID、单块源码快照 | 完成、失败或取消，标准输出、错误流和异常 |
+| interrupt | 执行 ID | 取消请求是否被接受 |
+| getWorkspace | 无 | 变量摘要与总数 |
+| getCurrentDirectory、setCurrentDirectory | 无或新路径 | 实际当前目录 |
+| getStatus | 无 | 是否已连接 |
+| disconnect、shutdown | 无 | 退出自有会话，shutdown 同时结束子进程 |
 
-每个 VS Code 工作区默认一个长期自有会话，首次显式运行时按需建立。分配独立会话 ID，每个会话一次只执行一项。共享会话后续通过发现和显式选择接入。界面显示 MATLAB 版本、会话、当前目录和忙闲状态。不能假定与官方 .m 扩展共享变量。
+文档分屏共用会话。不同文档独立启动 MATLAB，互不共享变量，不附加外部进程。所属工作区根目录作为初始目录，外部文件使用所在目录。执行后保留 cd 结果，重置目录不影响变量。关闭最后一个标签释放会话。活动编辑器变化时按 URI 切换侧栏。
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Disconnected
+    [*] --> NotStarted
+    NotStarted --> Starting
     Disconnected --> Starting
     Starting --> Ready
-    Starting --> Failed
+    Starting --> Error
     Ready --> Running
     Running --> Ready
-    Running --> Interrupting
-    Interrupting --> Ready
-    Interrupting --> Running
-    Running --> Failed
-    Failed --> Starting
+    Running --> Stopping
+    Stopping --> Ready
+    Stopping --> Running
+    Running --> Error
+    Error --> Starting
     Ready --> Disconnected
 ```
 
 ## 执行语义
 
 - 代码块是编辑对象，Section 是分节范围，Region 用于历史语句结果。调度器从固定文档修订生成执行计划，保留多行表达式、循环及条件结构。不能逐行拆分。涉及局部函数和依赖文件上下文时，提示保存后使用原生文件运行。
-- 区分运行内存选区、单块、当前节、全部节和已保存文件。全文按顺序运行，默认遇错停止。原生 [run](https://www.mathworks.com/help/matlab/ref/run.html) 可执行 .mlx，但不会将新输出写入文件。记录工作目录变化。
+- 当前只支持单块、当前节和全部。快照按块串行执行，遇错即停。执行中编辑使结果过期，未运行块停止。运行不写回文件。
 - 调用 Engine 的异步执行能力，捕获 stdout、stderr 与异常。中断请求需要独立于等待结果的流程。检查 [FutureResult.cancel](https://www.mathworks.com/help/matlab/apiref/matlab.engine.futureresult.cancel.html) 的返回值及最终任务状态。中断失败时保持忙碌提示，不提前启动下一项。
 - 运行后刷新变量摘要。已完成的赋值可能在错误或中断后仍保留。会话崩溃时明确标记旧结果，重连后不自动重放脚本。
-- 结果由 sessionId、executionId、documentId、revision 和 blockId 共同定位。首版按块显示控制台文本，缺乏语句级依据时不合成原生区域映射。
+- 调度器绑定文档、会话代次、文档修订、执行 ID 和块 ID。Webview 只传运行范围与块标识，由宿主读取代码。输出按块展示，旧结果标记过期。
 
-## 图形和数据
+## 图形和数据（后续规划）
 
 执行前后对照图窗标识和状态，刷新图形后以 PNG 导出新增或改变的图窗。支持多图、重复更新和已关闭图窗。仅清理扩展创建的临时资源，保留用户图窗。矩阵和表格按需分页，限制消息体积。UI 控件无法完整导出时提示使用原生窗口，详见 [导出方式对比](https://www.mathworks.com/help/matlab/creating_plots/compare-ways-to-export-save-graphics-plots-from-figures.html)。
 

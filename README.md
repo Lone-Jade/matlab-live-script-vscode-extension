@@ -2,17 +2,21 @@
 
 在 VS Code 中开发 MATLAB 脚本、阅读和编辑二进制 Live Script，并用真实 MATLAB 会话执行代码。项目由 XIWEI 发起。
 
-**当前版本 v0.2.0**　支持新建、编辑和受限保存 .mlx，提供 Markdown 实时预览、原生富文本与公式、四类交互控件以及历史图形浏览。运行与 Workspace 接入留在后续阶段。普通 .m 文件仍由已有编辑器处理。
+**当前版本 v0.3.0**　支持离线阅读、编辑和受限保存，按需启动 MATLAB，运行代码块、原生分节或整个文档。每份 .mlx 独立维护变量，分屏共享同一会话。普通 .m 文件仍由已有编辑器处理。
 
 ## 从这里开始
 
 从源码构建时，在项目根目录用 Node.js 24 和 npm 依次运行 `npm ci` 和 `npm run package`。安装包不纳入 Git。已有安装包可跳过构建。
 
-在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.2.0.vsix`。安装后打开本地 .mlx 文件。无需 Python、MATLAB 或 MathWorks 官方扩展。
+在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.3.0.vsix`。安装后打开本地 .mlx 文件。离线阅读和编辑无需 Python、MATLAB 或 MathWorks 官方扩展。
 
 如果首次冷启动时 VS Code 已经显示二进制文本提示，等窗口加载后关闭并重开文件，或在标签页右键选择“重新打开方式” → “MATLAB Live Script Editor”。更多操作见 [编辑器使用说明](resources/README.md)。
 
 命令面板选择“MATLAB Live Script: 新建空白 MLX”，或点击现有文档的代码与正文进行编辑。仅受信任工作区的本地文件可编辑。仅对通过结构检查的 R2025a 无结果文件开放直接保存。含历史输出时请另存无结果副本。
+
+## MATLAB Runtime
+
+点击状态栏的 MATLAB 打开运行时面板。浏览文件、查看侧栏和编辑参数均不会启动 MATLAB。首次执行或点击 Start MATLAB 才启动独立 Python 和 MATLAB 进程。关闭最后一个文档标签将释放会话。工作目录初始为所属工作区根目录，之后保留 cd 的结果。具体环境配置和快捷键见 [运行指南](resources/README.md)。
 
 ## 调试与验证
 
@@ -25,6 +29,7 @@
 | `npm run test:integration` | 独立 VS Code 开发宿主中测试默认打开、分屏、重开及 .m 关联 |
 | `npm run test:ui` | 在隔离的 Windows VS Code 开发窗口检查浅色界面并保存截图 |
 | `node tests/e2e/reader.mjs --dark` | 构建完成后检查深色界面，结果保存在 test-results |
+| `npm run test:runtime` | 真实 Engine 和 VS Code 浅色主题验收，深色使用 `node tests/e2e/runtime.mjs --dark` |
 | `npm run package` | 类型检查、构建和本地 VSIX 打包，不安装或发布 |
 
 实机测试用 `VSCODE_EXECUTABLE` 指定 Microsoft VS Code 可执行文件，用 `MATLAB_ROOT` 指定包含自带示例的 MATLAB 安装根目录。可设置同名环境变量，或将这两个键和路径字符串写入本地 `.local/test-paths.json`。环境变量优先。缺少示例时对应单测会跳过，实机测试需准备示例文件。扩展运行时不依赖这些路径。
@@ -47,6 +52,7 @@
 | 源码快照及使用条件 | [09 参考项目与许可证](docs/09-参考项目与许可证.md) |
 | 已测环境、结果与限制 | [10 v0.1 验收报告](docs/10-v0.1验收报告.md) |
 | 编辑器实测与复现方法 | [11 v0.2 验收报告](docs/11-v0.2验收报告.md) |
+| Engine 和状态栏验收 | [12 v0.3 验收报告](docs/12-v0.3验收报告.md) |
 
 ## 目录导览
 
