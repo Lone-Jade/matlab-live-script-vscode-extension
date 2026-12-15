@@ -1,0 +1,8 @@
+**/*
+!package.json
+!resources/README.md
+!resources/CHANGELOG.md
+!THIRD_PARTY_NOTICES.md
+!dist/extension.cjs
+!dist/web/reader.js
+!dist/web/reader.css

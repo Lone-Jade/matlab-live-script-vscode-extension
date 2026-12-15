@@ -1,0 +1,42 @@
+{
+  "files.encoding": "utf8",
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "editor.insertSpaces": true,
+  "[typescript][typescriptreact]": {
+    "editor.tabSize": 4,
+    "editor.detectIndentation": false
+  },
+  "[json][jsonc]": {
+    "editor.tabSize": 2,
+    "editor.detectIndentation": false
+  },
+  "[markdown]": {
+    "editor.wordWrap": "on",
+    "files.trimTrailingWhitespace": false
+  },
+  "files.exclude": {
+    "**/.gitkeep": true,
+    "**/node_modules": true,
+    "**/__pycache__": true,
+    "**/.pytest_cache": true,
+    "**/target": true,
+    "**/dist": true,
+    "**/out": true,
+    "**/coverage": true,
+    "**/.vscode-test": true
+  },
+  "search.exclude": {
+    "**/.local/**": true,
+    "**/.venv/**": true,
+    "**/.vite/**": true,
+    "**/test-results/**": true
+  },
+  "files.watcherExclude": {
+    "**/node_modules/**": true,
+    "**/target/**": true,
+    "**/.venv/**": true,
+    "**/dist/**": true,
+    "**/out/**": true
+  }
+}

@@ -1,0 +1,60 @@
+# MATLAB Live Script for VS Code
+
+在 VS Code 中开发 MATLAB 脚本、阅读和编辑二进制 Live Script，并用真实 MATLAB 会话执行代码。项目由 XIWEI 发起。
+
+**当前版本 v0.1.0**　离线只读展示 .mlx 中的正文、MATLAB 代码、历史文本和静态 PNG 图形。编辑、运行、保存以及原生控件属于后续阶段。普通 .m 文件仍由已有编辑器处理。
+
+## 从这里开始
+
+从源码构建时，在项目根目录用 Node.js 24 和 npm 依次运行 `npm ci` 和 `npm run package`。安装包不纳入 Git。已有安装包可跳过构建。
+
+在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.1.0.vsix`。安装后打开本地 .mlx 文件。无需 Python、MATLAB 或 MathWorks 官方扩展。
+
+如果首次冷启动时 VS Code 已经显示二进制文本提示，等窗口加载后关闭并重开文件，或在标签页右键选择“重新打开方式” → “MATLAB Live Script Reader”。更多操作见 [阅读器使用说明](resources/README.md)。
+
+## 调试与验证
+
+使用 Microsoft VS Code 打开 [工作区](MATLAB-Live-Script.code-workspace)。开发环境使用 Node.js 24 和 npm，在项目根目录运行 `npm ci`。按 F5 选择“调试 MLX 阅读器”，等扩展开发宿主打开后再选择文件。修改源码后可用 `npm run watch` 配合重新加载开发宿主。
+
+| 命令 | 用途 |
+|---|---|
+| `npm run build` | 生成扩展、Webview 和第三方组件声明 |
+| `npm run typecheck`、`npm test` | 检查类型，运行自建样本及本机可用的 MATLAB 示例测试 |
+| `npm run test:integration` | 独立 VS Code 开发宿主中测试默认打开、分屏、重开及 .m 关联 |
+| `npm run test:ui` | 在隔离的 Windows VS Code 开发窗口检查浅色界面并保存截图 |
+| `node tests/e2e/reader.mjs --dark` | 构建完成后检查深色界面，结果保存在 test-results |
+| `npm run package` | 类型检查、构建和本地 VSIX 打包，不安装或发布 |
+
+实机测试用 `VSCODE_EXECUTABLE` 指定 Microsoft VS Code 可执行文件，用 `MATLAB_ROOT` 指定包含自带示例的 MATLAB 安装根目录。可设置同名环境变量，或将这两个键和路径字符串写入本地 `.local/test-paths.json`。环境变量优先。缺少示例时对应单测会跳过，实机测试需准备示例文件。扩展运行时不依赖这些路径。
+
+项目暂未选定公开分发许可证。随包组件的许可文本见 [第三方声明](THIRD_PARTY_NOTICES.md)。
+
+## 文档索引
+
+| 想了解的内容 | 文档 |
+|---|---|
+| 用户需求和版本目标 | [00 项目目标](docs/00-项目目标.md) |
+| 参考仓库、取舍和本机样本 | [01 技术调研报告](docs/01-技术调研报告.md) |
+| 数据流、模块边界和接口 | [02 总体架构设计](docs/02-总体架构设计.md) |
+| 每个阶段交付什么 | [03 分阶段开发计划](docs/03-分阶段开发计划.md) |
+| 文件结构与保真保存 | [04 MLX 文件格式](docs/04-MLX文件格式.md) |
+| Engine、Workspace 和图形 | [05 MATLAB 引擎设计](docs/05-MATLAB引擎设计.md) |
+| 如何判断功能可发布 | [06 测试与验收标准](docs/06-测试与验收标准.md) |
+| 支持范围和主要风险 | [07 风险与兼容性](docs/07-风险与兼容性.md) |
+| 已验证的工作、下一步 | [08 开发进度](docs/08-开发进度.md) |
+| 源码快照及使用条件 | [09 参考项目与许可证](docs/09-参考项目与许可证.md) |
+| 已测环境、结果与限制 | [10 v0.1 验收报告](docs/10-v0.1验收报告.md) |
+
+## 目录导览
+
+| 目录 | 用途 |
+|---|---|
+| `src/` | 扩展宿主、Custom Editor、MLX 读写、执行与语言服务 |
+| `shared/` | 文档模型、编辑器与 Engine 消息契约 |
+| `webview/src/` | 编辑器组件、渲染、状态和样式 |
+| `python/bridge/`、`matlab/+mlxbridge/` | Engine 子进程和 MATLAB 辅助函数 |
+| `tests/`、`python/tests/`、`matlab/tests/` | 样本、单元、集成、往返和端到端测试 |
+| `rust/` | 预留性能优化实验 |
+| `scripts/`、`resources/` | 工程脚本、图标和主题 |
+
+开发前阅读 [协作约定](AGENTS.md)。完成阶段后更新 [开发进度](docs/08-开发进度.md) 和 [变更记录](CHANGELOG.md)。

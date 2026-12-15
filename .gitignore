@@ -1,0 +1,57 @@
+# Local environment, backups and secrets
+.local/
+.npmrc
+*.pem
+*.pfx
+*.key
+.env
+.env.*
+!.env.example
+*.local
+*.log
+*.tmp
+*.bak
+*.orig
+.DS_Store
+Thumbs.db
+
+# Extension, Webview and tests
+node_modules/
+out/
+dist/
+coverage/
+.vscode-test/
+.vscode-test-web/
+.vite/
+*.tsbuildinfo
+*.vsix
+test-results/
+playwright-report/
+
+# Python
+.venv/
+venv/
+.conda/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Rust
+target/
+
+# MATLAB generated files
+*.asv
+*.m~
+*.mlx~
+*.mex*
+slprj/
+codegen/
+matlab_crash_dump.*
+# Only commit redistributable, purpose-built MLX samples in tests/fixtures.
+*.mlx
+!tests/fixtures/**/*.mlx
+*.mat
+*.fig
