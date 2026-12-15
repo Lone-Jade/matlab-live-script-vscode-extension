@@ -1,3 +1,20 @@
+export interface Control {
+    type: 'slider' | 'comboBox' | 'checkBox' | 'editField' | 'button';
+    start: number;
+    end: number;
+    data: {
+        text: string;
+        value: number | string | boolean;
+        executionModel?: string;
+        minimum?: number;
+        maximum?: number;
+        step?: number;
+        items?: { label: string; value: string }[];
+        itemLabels?: string[];
+    };
+    original?: number;
+    invalid?: boolean;
+}
 export interface Run {
     text: string;
     bold?: boolean;
@@ -10,6 +27,9 @@ export interface Block {
     style: string;
     runs: Run[];
     content: string;
+    markdown?: string;
+    locked?: string;
+    controls?: Control[];
     outputIds: number[];
 }
 export interface Region {
@@ -25,6 +45,8 @@ export type Output =
     | { kind: 'unknown'; type: string };
 
 export interface ReaderView {
+    readOnly?: string;
+    copyOnly?: string;
     release: string;
     version: string;
     blocks: Block[];

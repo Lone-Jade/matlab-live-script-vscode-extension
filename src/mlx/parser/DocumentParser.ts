@@ -1,10 +1,11 @@
+import { describeBlock } from './Editable';
 import type { Block, Run } from '../../../shared/model/Document';
 import { W, child, parseXml, type Element } from './Xml';
 
 const styles = new Map<string, Block['kind']>([
     ['title','title'], ['heading','heading'], ['TOCHeading','heading'],
     ['heading2','subheading'], ['heading3','subheading'],
-    ['code','code'], ['CodeExampleLine','code'], ['text','text'], ['','text']
+    ['code','code'], ['CodeExampleLine','code'], ['ListParagraph','text'], ['text','text'], ['','text']
 ]);
 
 function richText(p: Element): Run[] {
@@ -53,16 +54,15 @@ export function parseDocument(xml: string) {
             if (!section || runs.some(run => run.text.trim())) {
                 const kind = styles.get(style) ?? 'unknown';
                 append(kind, style, runs);
+                describeBlock(blocks.at(-1)!, node, xml);
             }
             if (section) append('break');
-            if (node.children.some(el => el.name === 'AlternateContent' ||
-                (el.name === 'r' && el.children.some(n => !['rPr','t','br','tab','cr'].includes(n.name))))) {
-                diagnostics.add('控件及嵌入对象仅显示可读取的文本或代码。');
-            }
+
         } else if (node.ns === W && ['sdt', 'sdtContent'].includes(node.name)) {
             for (const sub of node.children) if (sub.name !== 'sdtPr') visit(sub);
         } else if (node.ns !== W || node.name !== 'sectPr') {
             append('unknown', node.name);
+            describeBlock(blocks.at(-1)!, node, xml);
         }
     }
     for (const el of body.children) visit(el);

@@ -45,6 +45,10 @@ export class OpcPackage {
     }
 
     async xml(path: string): Promise<string> {
+        return new TextDecoder('utf-8', { fatal: true }).decode(await this.bytes(path));
+    }
+
+    async bytes(path: string): Promise<Buffer> {
         const entry = this.entries.get(path);
         if (!entry) throw new Error('缺少包内部件 ' + path);
         if (entry.uncompressedSize > limits.xml) throw new Error('XML 部件过大');
@@ -59,7 +63,7 @@ export class OpcPackage {
             chunks.push(chunk);
         }
         if (size !== entry.uncompressedSize) throw new Error('解压长度不符');
-        return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size));
+        return Buffer.concat(chunks, size);
     }
 
     close() { this.zip.close(); }
