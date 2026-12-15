@@ -1,4 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect } from 'react';
+import { defaultKeymap, indentWithTab } from '@codemirror/commands';
+import { keymap, highlightActiveLine } from '@codemirror/view';
+import { bracketMatching, indentUnit, indentService } from '@codemirror/language';
+import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
+import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
+import { markdown } from '@codemirror/lang-markdown';
+import { useRef } from 'react';
 import { EditorView, lineNumbers } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from '@codemirror/language';
@@ -43,20 +50,51 @@ const colors = HighlightStyle.define([
     { tag: tags.function(tags.variableName), color: 'var(--fn)' }
 ]);
 
-export function CodeCell({ content }: {content: string}) {
+const matlabIndent = indentService.of((ctx,pos)=>{
+    const line = ctx.state.doc.lineAt(pos);
+    if (line.number < 2) return 0;
+    const last = ctx.state.doc.line(line.number-1);
+    const extra = /^\s*(if|else|elseif|for|while|function|try|catch|switch|parfor|classdef|methods|properties)\b/.test(last.text);
+    const out = /^\s*(end|else|elseif|catch)\b/.test(line.text);
+    return Math.max(0,ctx.lineIndent(last.from)+ctx.unit*(Number(extra)-Number(out)));
+});
+
+export function CodeCell({content,onChange,md=false}:{
+    content:string; onChange?:(s:string)=>void; md?:boolean;
+}) {
     const parent = useRef<HTMLDivElement>(null);
-    useEffect(() => {
+    const view = useRef<EditorView | null>(null);
+    const emit = useRef(onChange);
+    emit.current = onChange;
+    const editable = !!onChange;
+    const applying = useRef(false);
+    useLayoutEffect(()=>{
         const editor = new EditorView({
-            parent: parent.current!,
-            doc: content,
-            extensions: [
+            parent:parent.current!,doc:content,
+            extensions:[
                 EditorView.cspNonce.of(document.getElementById('root')!.dataset.nonce!),
-                EditorState.readOnly.of(true), EditorView.editable.of(false),
-                EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': 'MATLAB 只读代码' }),
-                lineNumbers(), matlab, syntaxHighlighting(colors)
+                EditorState.readOnly.of(!editable),EditorView.editable.of(editable),
+                EditorView.contentAttributes.of({tabindex:'0','aria-label':md ? 'Markdown 源码' : 'MATLAB 代码'}),
+                md ? [markdown(),EditorView.lineWrapping] : [lineNumbers(),matlabIndent,matlab],
+                syntaxHighlighting(colors),bracketMatching(),highlightSelectionMatches(),
+                editable ? [closeBrackets(),indentUnit.of('    '),highlightActiveLine()] : [],
+                keymap.of([...closeBracketsKeymap,...searchKeymap,...defaultKeymap,indentWithTab]),
+                EditorView.updateListener.of(update=>{
+                    if (update.docChanged && !applying.current) emit.current?.(update.state.doc.toString());
+                })
             ]
         });
-        return () => editor.destroy();
-    }, [content]);
-    return <div ref={parent} className="source" />;
+        view.current = editor;
+        return ()=>{ editor.destroy(); view.current = null; };
+    },[editable,md]);
+    useLayoutEffect(()=>{
+        const editor = view.current;
+        if (!editor || editor.state.doc.toString()===content) return;
+        applying.current = true;
+        try {
+            editor.dispatch({changes:{from:0,to:editor.state.doc.length,insert:content},
+                selection:{anchor:Math.min(editor.state.selection.main.head,content.length)}});
+        } finally { applying.current = false; }
+    });
+    return <div ref={parent} className="source"/>;
 }

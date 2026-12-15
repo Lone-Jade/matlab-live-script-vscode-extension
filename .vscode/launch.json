@@ -1,11 +1,11 @@
 {
   "version": "0.2.0",
   "configurations": [{
-    "name": "调试 MLX 阅读器",
+    "name": "调试 MLX 编辑器",
     "type": "extensionHost",
     "request": "launch",
     "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
-    "preLaunchTask": "构建 MLX 阅读器",
+    "preLaunchTask": "构建 MLX 编辑器",
     "outFiles": ["${workspaceFolder}/dist/**/*.cjs"]
   }]
 }

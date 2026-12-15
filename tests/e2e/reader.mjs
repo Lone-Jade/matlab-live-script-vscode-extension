@@ -1,4 +1,5 @@
 import '../environment.mjs';
+import { execFileSync } from 'node:child_process';
 import { _electron as electron } from 'playwright-core';
 import { mkdir, mkdtemp, writeFile, readFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
@@ -12,6 +13,9 @@ const hash = async () => createHash('sha256').update(await readFile(file)).diges
 const before = await hash();
 const out = resolve('test-results');
 await mkdir(out, { recursive: true });
+execFileSync(process.execPath,[resolve('node_modules/vitest/vitest.mjs'),'run','tests/unit/writer.test.ts'], {
+    env:{...process.env,MLX_WRITE_TEST:'1'},stdio:'inherit'
+});
 await mkdir('.vscode-test', { recursive: true });
 const profile = await mkdtemp(resolve('.vscode-test/ui-'));
 await mkdir(join(profile, 'User'));
@@ -58,7 +62,7 @@ try {
     page.setDefaultTimeout(8000);
     const cells = frame.locator('.cell');
     assert.equal(await cells.count(), 3);
-    assert.equal(await frame.locator('.cm-content[contenteditable="true"]').count(), 0);
+    assert.equal(await frame.locator('.cm-content[contenteditable="true"]').count(), 3);
     const capture = async name => {
         await page.waitForTimeout(400);
         await page.screenshot({ path: join(out, name + (dark ? '-dark' : '') + '.png') });
@@ -106,6 +110,62 @@ try {
     await chart.evaluate(img => img.decode());
     assert.equal(await dashboard.locator('.results pre').count(), 1);
     await capture('dashboard');
+    const demo = join(out,'Signal.mlx');
+    const sample = join(out,'Edit'+(dark?'Dark':'Light')+'.mlx');
+    await writeFile(sample,await readFile(demo));
+    await page.keyboard.press('Control+p');
+    await page.waitForTimeout(400);
+    await page.keyboard.insertText(sample);
+    await page.waitForTimeout(800);
+    await page.keyboard.press('Enter');
+    let editor;
+    for (let n=0;n<50 && !editor;n++) {
+        for (const f of page.frames()) {
+            if (await f.locator('.control').count().catch(()=>0)===4) { editor=f;break; }
+        }
+        await page.waitForTimeout(200);
+    }
+    assert.ok(editor,'编辑器未打开');
+    assert.equal(await editor.locator('mjx-container svg').count(),2);
+    await page.mouse.move(10,10);
+    await capture('editor');
+    await editor.locator('input[type=range]').press('ArrowRight');
+    const code = editor.locator('.cell .cm-content');
+    await code.click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.insertText('% saved from VS Code');
+    await page.waitForTimeout(500);
+    assert.match(await code.innerText(),/A = 4;/);
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(600);
+    assert.doesNotMatch(await code.innerText(),/saved from VS Code/);
+    await page.keyboard.press('Control+y');
+    await page.waitForTimeout(500);
+    assert.match(await code.innerText(),/saved from VS Code/);
+    await editor.getByRole('button',{name:'Markdown'}).click();
+    await editor.locator('.md-source .cm-content').waitFor();
+    await page.keyboard.insertText('**能量** $E=mc^2$');
+    await editor.locator('strong').filter({hasText:'能量'}).first().waitFor();
+    await capture('markdown');
+    await editor.getByRole('button',{name:'完成',exact:true}).click();
+    await editor.getByRole('button',{name:'+ 控件',exact:true}).click();
+    await editor.locator('input[name="name"]').fill('gain');
+    await editor.getByRole('button',{name:'插入到代码末尾'}).click();
+    await editor.locator('.control').nth(4).waitFor();
+    await editor.locator('.control select').selectOption('1');
+    await editor.locator('input[type=checkbox]').click();
+    await editor.locator('[aria-label="输入框值"]').fill('0.5');
+    await editor.locator('[aria-label="输入框值"]').press('Enter');
+    await code.click();
+    await page.keyboard.press('Control+s');
+    await page.waitForTimeout(1500);
+    const { unzipSync } = await import('fflate');
+    const saved = Buffer.from(unzipSync(await readFile(sample))['matlab/document.xml']).toString();
+    assert.match(saved,/saved from VS Code/);
+    assert.match(saved,/能量/);
+    assert.match(saved,/A = 4;/);
+    for (const line of ['gain = 5;', 'phi = 0.5;', 'showLegend = false;', 'f = 1;']) assert.ok(saved.includes(line),line);
     console.log('UI PASS', dark ? 'dark' : 'light', 'SolarPanelEstimator + RealTimeDashboard');
 } catch (e) {
     if (page) await page.screenshot({ path: join(out, 'failure.png') }).catch(() => {});

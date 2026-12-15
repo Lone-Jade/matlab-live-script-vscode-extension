@@ -1,3 +1,6 @@
+import { applyEdit, type Edit } from '../../shared/model/Editing';
+import { Controls } from './components/Controls';
+import { Markdown } from './components/Markdown';
 import React, { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Block, Output, ReaderView } from '../../shared/model/Document';
@@ -43,7 +46,7 @@ function Figure({ item, id, revision }: { item: Extract<Output, { kind: 'figure'
         };
         window.addEventListener('message', receive);
         const observer = new IntersectionObserver(entries => {
-            if (entries.some(item => item.isIntersecting)) {
+            if (!uri && entries.some(item => item.isIntersecting)) {
                 observer.disconnect();
                 api.postMessage({ type: 'image', id, revision });
             }
@@ -81,6 +84,7 @@ function Outputs({ ids, view, revision, other = false }: {
     </section>;
 }
 function TextBlock({ block }: { block: Block }) {
+    if (block.kind === 'unknown' && block.content) return <p className="task">{block.content} · 仅展示</p>;
     if (block.kind === 'break') return <hr/>;
     const Tag = block.kind === 'title' ? 'h1' : block.kind === 'heading' ? 'h2' : block.kind === 'subheading' ? 'h3' : 'p';
     return <Tag>{block.runs.map((run, key) =>
@@ -89,89 +93,165 @@ function TextBlock({ block }: { block: Block }) {
     </Tag>;
 }
 
-function Reader({ view, revision, copied, refresh }: {
-    view: ReaderView; revision: number; copied: number; refresh: () => void;
+type DocumentMessage = Extract<Response,{type:'document'}>;
+function Reader({view,revision,copied,refresh,send}:DocumentMessage & {
+    copied:number; refresh:()=>void; send:(e:Edit)=>boolean;
 }) {
-    const [hidden, hide] = useState(state.hidden);
-    const [folded, fold] = useState(state.folded);
-    const codes = view.blocks.filter(b => b.kind === 'code');
-    const toggle = (id: number) => fold(folded.includes(id) ? folded.filter(n => n !== id) : [...folded, id]);
-    useLayoutEffect(() => {
+    const [hidden,hide] = useState(state.hidden);
+    const [folded,fold] = useState(state.folded);
+    const [active,select] = useState(-1);
+    const [editing,setEditing] = useState(-1);
+    const [drag,dragging] = useState<number>();
+    const codes = view.blocks.filter(b=>b.kind==='code');
+    const toggle = (id:number)=>fold(folded.includes(id)?folded.filter(n=>n!==id):[...folded,id]);
+    const insert = (kind:'text'|'code'|'break')=>{
+        const id = view.blocks.some(b=>b.id===active) ? active : view.blocks.at(-1)?.id ?? -1;
+        if (send({op:'insert',id,kind})) {
+            if (kind==='code') hide(false);
+        }
+    };
+    useLayoutEffect(()=>{
         const y = state.scroll;
-        const frame = requestAnimationFrame(() => window.scrollTo(0, y));
-        const scroll = () => save({ scroll: window.scrollY });
-        window.addEventListener('scroll', scroll, { passive: true });
-        return () => { cancelAnimationFrame(frame); window.removeEventListener('scroll', scroll); };
-    }, []);
-    useEffect(() => save({ hidden, folded }), [hidden, folded]);
+        const frame = requestAnimationFrame(()=>window.scrollTo(0,y));
+        const scroll = ()=>save({scroll:window.scrollY});
+        window.addEventListener('scroll',scroll,{passive:true});
+        return ()=>{cancelAnimationFrame(frame);window.removeEventListener('scroll',scroll);};
+    },[]);
+    useEffect(()=>save({hidden,folded}),[hidden,folded]);
+    useEffect(()=>{
+        function focus(event:Event) {
+            const {detail} = event as CustomEvent<{id:number;md:boolean}>;
+            const {id,md} = detail;
+            select(id); setEditing(md?id:-1);
+            requestAnimationFrame(()=>{
+                const el = document.getElementById('block-'+id);
+                el?.scrollIntoView({block:'center'});
+                el?.querySelector<HTMLElement>('.cm-content')?.focus();
+            });
+        }
+        window.addEventListener('focusBlock',focus);
+        return ()=>window.removeEventListener('focusBlock',focus);
+    },[]);
     let ordinal = 0;
     return <>
         <header><div className="tools">
-            <span className="read"><Icon name="lock"/>只读</span>
-            <button disabled={!codes.length} onClick={() => hide(!hidden)}><Icon name="code"/>{hidden ? '显示代码' : '隐藏代码'}</button>
-            <button disabled={!folded.length && !hidden} onClick={() => { fold([]); hide(false); }}><Icon name="expand"/>展开全部</button>
+            {view.readOnly ? <span title={view.readOnly} className="read"><Icon name="lock"/>只读</span> : <>
+                <button className="primary" onClick={()=>insert('code')}><Icon name="plus"/>代码</button>
+                <button onClick={()=>insert('text')}><Icon name="plus"/>Markdown</button>
+                <button onClick={()=>insert('break')}><Icon name="plus"/>分节</button>
+                <span className="divider"/>
+            </>}
+            <button disabled={!codes.length} onClick={()=>hide(!hidden)}><Icon name="code"/>{hidden?'显示代码':'隐藏代码'}</button>
+            <button disabled={!folded.length && !hidden} onClick={()=>{fold([]);hide(false);}}><Icon name="expand"/>展开全部</button>
             <button title="重新读取文件" aria-label="刷新" onClick={refresh}><Icon name="refresh"/><span className="long">刷新</span></button>
             <span className="release" title={view.version}>{view.release}</span>
         </div></header>
         <main>
-            {!view.blocks.length && <p className="hint">这份 Live Script 没有正文。</p>}
-            {hidden && !view.outputs.length && codes.length === view.blocks.length && <p>代码已隐藏。选择“显示代码”查看内容。</p>}
-            {view.blocks.map(block => {
-                const id = block.id;
-                if (block.kind !== 'code') return <TextBlock key={id} block={block}/>;
+            {view.copyOnly && <div className="guard">{view.copyOnly}，编辑后请保留原件。
+                <button onClick={()=>api.postMessage({type:'saveCopy'})}>另存无结果副本</button></div>}
+            {view.readOnly && <small className="hint">{view.readOnly}</small>}
+            {hidden && !view.outputs.length && codes.length===view.blocks.length && <p>代码已隐藏。选择“显示代码”查看内容。</p>}
+            {view.blocks.map((block,index)=>{
+                const {id,kind,markdown} = block;
                 const open = !folded.includes(id);
-                ordinal++;
+                const disabled = !!view.readOnly || !!block.locked;
+                const change = (text:string)=>send({op:'change',id,text});
+                const isCode = kind==='code';
+                if (isCode) ordinal++;
                 return <React.Fragment key={id}>
-                    {!hidden && <section className="cell">
-                        <div className="bar">
-                            <button aria-expanded={open} onClick={() => toggle(id)}>
-                                <Icon name="arrow"/>MATLAB <span className="count">{String(ordinal).padStart(2, '0')}</span>
-                            </button>
-                            {!open && <span className="summary">{block.content.trim().split('\n', 1)[0]}</span>}
-                            <button className="copy" onClick={() => api.postMessage({ type: 'copy', id, revision })}>
-                                <Icon name={copied === id ? 'check' : 'copy'}/>{copied === id ? '已复制' : '复制'}
-                            </button>
-                        </div>
-                        {open && <CodeCell content={block.content}/>}
-                    </section>}
-                    <Outputs ids={block.outputIds} {...{ view, revision }}/>
+                    {(!isCode || !hidden) && <article id={'block-'+id} className={active===id?'selected':''}
+                        onMouseDown={()=>select(id)} onFocus={()=>select(id)}
+                        onDragOver={e=>{if (drag!=null) e.preventDefault();}}
+                        onDrop={e=>{if (drag!=null) {e.preventDefault();send({op:'move',id:drag,to:index});dragging(undefined);}}}>
+                        {!disabled && <div className="actions">
+                            <button draggable title="拖动排序" onDragStart={e=>{dragging(id);e.dataTransfer.setData('text/plain','');}}
+                                onDragEnd={()=>dragging(undefined)}>⠿</button>
+                            <button aria-label="上移" disabled={!index} onClick={()=>send({op:'move',id,to:index-1})}>↑</button>
+                            <button aria-label="下移" disabled={index===view.blocks.length-1} onClick={()=>send({op:'move',id,to:index+1})}>↓</button>
+                            <button aria-label="复制块" onClick={()=>send({op:'duplicate',id})}><Icon name="copy"/></button>
+                            <button aria-label="删除块" disabled={view.blocks.length===1} onClick={()=>send({op:'remove',id})}>×</button>
+                        </div>}
+                        {isCode ? <section className="cell">
+                            <div className="bar">
+                                <button aria-expanded={open} onClick={()=>toggle(id)}><Icon name="arrow"/>MATLAB
+                                    <span className="count">{String(ordinal).padStart(2,'0')}</span></button>
+                                {!open && <span className="summary">{block.content.trim().split('\n',1)[0]}</span>}
+                                <button className="copy" onClick={()=>api.postMessage({type:'copy',id,revision})}>
+                                    <Icon name={copied===id?'check':'copy'}/>{copied===id?'已复制':'复制代码'}</button>
+                            </div>
+                            {open && <>
+                                <Controls {...{block,send,disabled}}/>
+                                <CodeCell content={block.content} onChange={disabled?undefined:change}/>
+                            </>}
+                        </section> : markdown!==undefined ? <>
+                            {!disabled && editing===id && <section className="md-source">
+                                <div className="bar">Markdown<button className="copy" onClick={()=>setEditing(-1)}>完成</button></div>
+                                <CodeCell content={markdown} md onChange={change}/>
+                            </section>}
+                            <div tabIndex={disabled?-1:0} className={disabled?'':'editable'} onClick={()=>{if (!disabled) setEditing(id);}}
+                                onKeyDown={e=>{if (!disabled && e.key==='Enter') setEditing(id);}}>
+                                <Markdown source={markdown}/>
+                            </div>
+                        </> : <TextBlock block={block}/>}
+                        {block.locked && !block.content.startsWith('Live Task') && <small className="hint">{block.locked}</small>}
+                    </article>}
+                    <Outputs ids={block.outputIds} {...{view,revision}}/>
                 </React.Fragment>;
             })}
-            <Outputs ids={view.unassigned} {...{ view, revision }} other/>
-            {view.diagnostics.map((text, i) => <p className="hint" key={i}>{text}</p>)}
+            <Outputs ids={view.unassigned} {...{view,revision}} other/>
+            {view.diagnostics.map(text=><p className="hint" key={text}>{text}</p>)}
         </main>
     </>;
 }
 
 function App() {
-    const [doc, setDoc] = useState<Extract<Response, {type:'document'}>>();
-    const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
-    const [copied, setCopied] = useState(-1);
-    useEffect(() => {
-        let revision = 0;
-        let timer: number;
-        function receive({ data }: MessageEvent<Response>) {
-            if (data.type === 'document') {
-                revision = data.revision;
-                setDoc(data); setError(''); setNotice(''); setCopied(-1);
-            } else if (data.type === 'error') {
-                setError(data.text); setNotice(''); setDoc(undefined);
-            } else if (data.type === 'notice') setNotice(data.text);
-            else if (data.type === 'copied' && revision === data.revision) {
-                setCopied(data.id);
-                window.clearTimeout(timer);
-                timer = window.setTimeout(() => setCopied(-1), 1400);
+    const [doc,setDoc] = useState<DocumentMessage>();
+    const current = useRef<DocumentMessage|undefined>(undefined);
+    const sequence = useRef(0);
+    const pending = useRef<number|undefined>(undefined);
+    const [error,setError] = useState('');
+    const [notice,setNotice] = useState('');
+    const [copied,setCopied] = useState(-1);
+    useEffect(()=>{
+        let timer:number;
+        function receive({data}:MessageEvent<Response>) {
+            if (data.type==='document') {
+                if (data.origin===document.getElementById('root')!.dataset.panel && data.ack!=null &&
+                    data.ack<sequence.current && data.revision<(current.current?.revision ?? 0)) return;
+                pending.current = undefined;
+                current.current = data;
+                setDoc(data);setError('');setNotice('');setCopied(-1);
+            } else if (data.type==='error') {
+                current.current = undefined;setError(data.text);setDoc(undefined);setNotice('');
+            } else if (data.type==='notice') setNotice(data.text);
+            else if (data.type==='copied') {
+                setCopied(data.id); window.clearTimeout(timer);
+                timer = window.setTimeout(()=>setCopied(-1),1400);
             }
         }
-        window.addEventListener('message', receive);
-        api.postMessage({ type: 'ready' });
-        return () => { window.removeEventListener('message', receive); window.clearTimeout(timer); };
-    }, []);
-    function refresh() { setNotice('正在刷新…'); api.postMessage({ type: 'refresh' }); }
+        window.addEventListener('message',receive);
+        api.postMessage({type:'ready'});
+        return ()=>{ window.removeEventListener('message',receive); window.clearTimeout(timer); };
+    },[]);
+    function send(edit:Edit) {
+        const d = current.current;
+        if (!d) return false;
+        try {
+            const blocks = applyEdit(d.view.blocks,edit,d.nextId);
+            const added = blocks.length>d.view.blocks.length;
+            const next = {...d,view:{...d.view,blocks},revision:d.revision+1,nextId:d.nextId+Number(added)};
+            current.current = next;
+            setDoc(next);
+            api.postMessage({type:'edit',revision:d.revision,edit,sequence:++sequence.current,parent:pending.current});
+            pending.current = sequence.current;
+            if (added) window.dispatchEvent(new CustomEvent('focusBlock',{detail:{id:d.nextId,md:edit.op==='insert'&&edit.kind==='text'}}));
+            return true;
+        } catch(e) {setNotice((e as Error).message);return false;}
+    }
+    function refresh(){ setNotice('正在刷新…'); api.postMessage({type:'refresh'}); }
     return <>
-        {notice && <aside role="status">{notice}</aside>}
-        {doc ? <Reader key={doc.revision} {...doc} {...{ copied, refresh }}/> :
+        {notice && <aside role="status" onClick={()=>setNotice('')}>{notice}</aside>}
+        {doc ? <Reader {...doc} {...{copied,refresh,send}}/> :
             <main>{error ? <div role="alert"><h2>无法预览 Live Script</h2><p>{error}</p>
                 <button onClick={refresh}><Icon name="refresh"/>重新读取</button></div> : '正在读取 Live Script…'}</main>}
     </>;

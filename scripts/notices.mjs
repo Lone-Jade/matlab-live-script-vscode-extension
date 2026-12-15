@@ -12,14 +12,14 @@ export async function writeNotices(paths) {
     const lines = ['# 第三方组件声明', '', '本文件由构建脚本根据扩展和 Webview 实际包含的模块生成。', ''];
     for (const directory of [...directories].sort()) {
         const meta = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'));
-        const files = (await readdir(directory)).filter(file => /^(licen[sc]e|notice|copying)(\..*)?$/i.test(file));
+        const files = (await readdir(directory)).filter(file => /^(licen[sc]e|notice|copying)([.-].*)?$/i.test(file));
         // The npm tarball omits LICENSE. Preserve the upstream v6.0.0 text locally.
         if (meta.name === 'saxes' && meta.version === '6.0.0' && !files.length)
             files.push('../../resources/licenses/saxes-6.0.0.txt');
         if (!files.length) throw new Error('Missing license for ' + meta.name);
         const repo = meta.repository?.url ?? meta.repository ?? 'https://www.npmjs.com/package/' + meta.name;
         lines.push('## ' + meta.name + ' ' + meta.version, '', meta.license + ' · ' + repo, '');
-        for (const name of files) lines.push('~~~text', (await readFile(join(directory, name), 'utf8')).trim(), '~~~', '');
+        for (const name of files) lines.push('~~~text', (await readFile(join(directory, name), 'utf8')).trim().replace(/[ \t]+$/gm,''), '~~~', '');
     }
     await writeFile('THIRD_PARTY_NOTICES.md', lines.join('\n'));
 }
