@@ -1,0 +1,151 @@
+"""One private MATLAB session per process. Only the main thread calls Engine."""
+import io
+import json
+import os
+from pathlib import Path
+from queue import Empty, Queue
+import sys
+import threading
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from environment import inspect_environment
+
+wire = sys.stdout
+sys.stdout = sys.stderr
+
+
+def reply(request, result=None, error=None):
+    data = dict(jsonrpc="2.0", id=request.get("id"))
+    if error is not None:
+        data["error"] = dict(code=-32000, message=str(error)[:4096])
+    else:
+        data["result"] = result
+    print(json.dumps(data, ensure_ascii=True), file=wire, flush=True)
+
+
+def read_requests(queue):
+    # Read raw bytes so teardown never waits for a blocked buffered stdin lock.
+    buf = bytearray()
+    try:
+        while chunk := os.read(0, 65536):
+            buf.extend(chunk)
+            while (end := buf.find(b"\n")) >= 0:
+                request = json.loads(bytes(buf[:end]))
+                del buf[:end + 1]
+                queue.put(request)
+            if len(buf) > 64 * 1024 * 1024:
+                break
+    finally:
+        queue.put({"method": "shutdown"})
+
+
+class Output(io.StringIO):
+    def write(self, text):
+        available = max(0, 100_000 - self.tell())
+        if available:
+            super().write(text[:available])
+            if len(text) >= available:
+                super().write("\n[输出已截断]")
+        return len(text)
+
+
+def variables(eng):
+    rows = json.loads(eng.eval("jsonencode(whos)", nargout=1))
+    if isinstance(rows, dict):
+        rows = [rows]
+    summary = []
+    for row in rows[:500]:
+        name, kind, size = row["name"], row["class"], row["size"]
+        value = ""
+        if len(summary) < 100 and ((size == [1, 1] and kind in
+                ("double", "single", "logical", "int32", "uint32", "int64", "uint64"))
+                or (kind == "char" and row["bytes"] <= 160)):
+            try:
+                value = str(eng.workspace[name])[:80]
+            except Exception:
+                pass
+        summary.append(dict(name=name, kind=kind, size="×".join(map(str, size)),
+                            bytes=row["bytes"], value=value))
+    return dict(variables=summary, total=len(rows))
+
+
+def serve():
+    queue = Queue()
+    threading.Thread(target=read_requests, args=(queue,), daemon=True).start()
+    eng = active = None
+    try:
+        while True:
+            if active and future.done():
+                result = dict(status="success")
+                try:
+                    future.result()
+                except Exception as exc:
+                    if interrupted and (future.cancelled() or type(exc).__name__ in ("CancelledError", "InterruptedError")):
+                        result = dict(status="cancelled")
+                    else:
+                        result = dict(status="failed", error=str(exc)[:8192])
+                result.update(stdout=out.getvalue(), stderr=err.getvalue())
+                reply(active, result)
+                active = None
+            try:
+                req = queue.get(timeout=0.04 if active else None)
+            except Empty:
+                continue
+            try:
+                method = req["method"]
+                args = req.get("params", {})
+                if method == "shutdown":
+                    if active:
+                        future.cancel()
+                    break
+                if method == "interrupt":
+                    ok = bool(active and active["params"]["executionId"] == args["executionId"]
+                              and future.cancel())
+                    if ok:
+                        interrupted = True
+                    reply(req, dict(accepted=ok))
+                    continue
+                if active:
+                    raise RuntimeError("MATLAB 正在执行")
+                if method == "connect":
+                    if eng is not None:
+                        raise RuntimeError("已有会话")
+                    info = inspect_environment(args.get("root", ""))
+                    import matlab.engine
+                    eng = matlab.engine.start_matlab()
+                    if Path(eng.matlabroot()).resolve() != Path(info["root"]):
+                        raise RuntimeError("启动的 MATLAB 与 Engine 配置不匹配")
+                    eng.cd(args["directory"], nargout=0)
+                    reply(req, dict(release=info["release"], directory=eng.pwd()))
+                elif method == "getStatus":
+                    reply(req, dict(connected=eng is not None))
+                elif eng is None:
+                    raise RuntimeError("尚未启动 MATLAB")
+                elif method == "execute":
+                    interrupted = False
+                    out, err = Output(), Output()
+                    future = eng.eval(args["source"], nargout=0, background=True,
+                                      stdout=out, stderr=err)
+                    active = req
+                elif method == "getWorkspace":
+                    reply(req, variables(eng))
+                elif method == "getCurrentDirectory":
+                    reply(req, eng.pwd())
+                elif method == "setCurrentDirectory":
+                    eng.cd(args["directory"], nargout=0)
+                    reply(req, eng.pwd())
+                elif method == "disconnect":
+                    eng.quit()
+                    eng = None
+                    reply(req, True)
+                else:
+                    raise ValueError("未知方法")
+            except Exception as exc:
+                reply(req, error=exc)
+    finally:
+        if eng is not None:
+            eng.quit()
+
+
+if __name__ == "__main__":
+    serve()
