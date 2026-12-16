@@ -1,3 +1,4 @@
+import { language } from './language.mjs';
 import '../environment.mjs';
 import { execFileSync } from 'node:child_process';
 import { _electron as electron } from 'playwright-core';
@@ -19,6 +20,7 @@ execFileSync(process.execPath,[resolve('node_modules/vitest/vitest.mjs'),'run','
 await mkdir('.vscode-test', { recursive: true });
 const profile = await mkdtemp(resolve('.vscode-test/ui-'));
 await mkdir(join(profile, 'User'));
+const {locale,t} = await language(profile);
 const dark = process.argv.includes('--dark');
 await writeFile(join(profile, 'User/settings.json'), JSON.stringify({
     'workbench.colorTheme': dark ? 'Default Dark Modern' : 'Default Light Modern',
@@ -32,7 +34,7 @@ const app = await electron.launch({ executablePath, timeout: 30000, args: [
     '--user-data-dir=' + profile, '--extensions-dir=' + join(profile,'extensions'),
     '--extensionDevelopmentPath=' + process.cwd(),
     '--skip-welcome','--skip-release-notes','--disable-updates','--disable-telemetry',
-    '--new-window'
+    '--locale='+locale, '--new-window'
 ] });
 let page;
 try {
@@ -60,6 +62,9 @@ try {
     }
     assert.ok(frame, 'Reader missing in ' + page.frames().map(f => f.url().split('?')[0]));
     page.setDefaultTimeout(8000);
+    assert.equal(await frame.locator('html').getAttribute('lang'),locale);
+    await frame.getByText('▷ '+t.runAll,{exact:true}).waitFor();
+    console.log('Confirmed editor language',locale);
     const cells = frame.locator('.cell');
     assert.equal(await cells.count(), 3);
     assert.equal(await frame.locator('.cm-content[contenteditable="true"]').count(), 3);
@@ -67,23 +72,25 @@ try {
         await page.waitForTimeout(400);
         await page.screenshot({ path: join(out, name + (dark ? '-dark' : '') + '.png') });
     };
+    const readOnlyCopy = frame.locator('.guard').filter({hasText:t.saveCopy});
+    assert.match(await readOnlyCopy.innerText(),locale==='zh-cn'?/原文件包含/:/original contains/);
     await capture('reader');
     await cells.first().locator('[aria-expanded]').click();
     assert.equal(await frame.locator('.cm-editor').count(), 2);
-    await frame.getByText('展开全部').click();
-    await frame.getByText('隐藏代码').click();
+    await frame.getByText(t.expandAll).click();
+    await frame.getByText(t.hideCode).click();
     assert.equal(await cells.count(), 0);
     const image = frame.locator('figure img');
     await image.waitFor();
     await image.evaluate(img => img.decode());
     assert.match(await frame.locator('.results pre').innerText(), /336.3291/);
     await capture('output');
-    await frame.getByRole('button', {name:'放大图形'}).click();
+    await frame.getByRole('button', {name:t.plus}).click();
     assert.equal(await frame.getByText('125%').count(), 1);
     await frame.getByText('125%').click();
-    await frame.getByRole('button', {name:'刷新'}).click();
+    await frame.getByRole('button', {name:t.refresh}).click();
     await frame.locator('aside').waitFor({state:'hidden'});
-    await frame.getByText('显示代码').click();
+    await frame.getByText(t.showCode).click();
     await image.scrollIntoViewIfNeeded();
     await capture('inline');
     await window.evaluate(win => win.setSize(600, 780));
@@ -104,7 +111,7 @@ try {
         await page.waitForTimeout(200);
     }
     assert.ok(dashboard);
-    await dashboard.getByText('隐藏代码').click();
+    await dashboard.getByText(t.hideCode).click();
     const chart = dashboard.locator('figure img');
     await chart.waitFor();
     await chart.evaluate(img => img.decode());
@@ -148,15 +155,18 @@ try {
     await page.keyboard.insertText('**能量** $E=mc^2$');
     await editor.locator('strong').filter({hasText:'能量'}).first().waitFor();
     await capture('markdown');
-    await editor.getByRole('button',{name:'完成',exact:true}).click();
-    await editor.getByRole('button',{name:'+ 控件',exact:true}).click();
+    await editor.getByRole('button',{name:t.done,exact:true}).click();
+    await editor.getByRole('button',{name:t.addControl,exact:true}).click();
+    await editor.locator('input[name="name"]').fill('1bad');
+    await editor.getByRole('button',{name:t.insertControl}).click();
+    await editor.getByText(t.badName,{exact:true}).click();
     await editor.locator('input[name="name"]').fill('gain');
-    await editor.getByRole('button',{name:'插入到代码末尾'}).click();
+    await editor.getByRole('button',{name:t.insertControl}).click();
     await editor.locator('.control').nth(4).waitFor();
     await editor.locator('.control select').selectOption('1');
     await editor.locator('input[type=checkbox]').click();
-    await editor.locator('[aria-label="输入框值"]').fill('0.5');
-    await editor.locator('[aria-label="输入框值"]').press('Enter');
+    await editor.getByLabel(t.inputValue).fill('0.5');
+    await editor.getByLabel(t.inputValue).press('Enter');
     await code.click();
     await page.keyboard.press('Control+s');
     await page.waitForTimeout(1500);

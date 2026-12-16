@@ -1,3 +1,4 @@
+import { language } from './language.mjs';
 import '../environment.mjs';
 import { execFileSync } from 'node:child_process';
 import { _electron as electron } from 'playwright-core';
@@ -36,6 +37,7 @@ const before = await hash();
 await mkdir('.vscode-test', { recursive: true });
 const profile = await mkdtemp(resolve('.vscode-test/ui-'));
 await mkdir(join(profile, 'User'));
+const {locale,t} = await language(profile);
 const dark = process.argv.includes('--dark');
 await writeFile(join(profile, 'User/settings.json'), JSON.stringify({
     'workbench.colorTheme': dark ? 'Default Dark Modern' : 'Default Light Modern',
@@ -49,7 +51,7 @@ const app = await electron.launch({ executablePath, timeout: 30000, args: [
     '--user-data-dir=' + profile, '--extensions-dir=' + join(profile,'extensions'),
     '--extensionDevelopmentPath=' + process.cwd(),
     '--skip-welcome','--skip-release-notes','--disable-updates','--disable-telemetry',
-    '--locale='+(dark?'en':'zh-cn'), '--new-window'
+    '--locale='+locale, '--new-window'
 ] });
 let page;
 try {
@@ -77,6 +79,9 @@ try {
     }
     assert.ok(frame, 'Reader missing in ' + page.frames().map(f => f.url().split('?')[0]));
     page.setDefaultTimeout(8000);
+    assert.equal(await frame.locator('html').getAttribute('lang'),locale);
+    await frame.getByText('▷ '+t.runAll,{exact:true}).waitFor();
+    console.log('Confirmed editor language',locale);
     const cells = frame.locator('.cell');
     assert.equal(await cells.count(),2);
     const capture = async name=>{
@@ -94,11 +99,15 @@ try {
         await page.waitForTimeout(200);
     }
     assert.ok(side,'Runtime sidebar not loaded');
-    assert.equal(await side.locator('strong').innerText(),'Not Started');
+    assert.equal(await side.locator('strong').innerText(),t['Not Started']);
     assert.deepEqual(added(),[]);
-    await frame.getByText('▷ Run All',{exact:true}).click();
+    await frame.getByText('▷ '+t.runAll,{exact:true}).click();
     await side.locator('strong[data-phase="Ready"],strong[data-phase="Error"]').waitFor({timeout:240000});
-    assert.equal(await side.locator('strong').innerText(),'Ready',await side.locator('main').innerText());
+    assert.equal(await side.locator('strong').innerText(),t.Ready,await side.locator('main').innerText());
+    const running = added();
+    assert.ok(running.length>=2,'Expected the Python bridge and MATLAB processes');
+    await side.getByText(t.isolated,{exact:true}).waitFor();
+    await frame.getByRole('button',{name:t.show,exact:true}).waitFor();
     const image = frame.locator('.live img');
     await image.waitFor({timeout:15000});
     assert.ok(await image.evaluate(el=>el.complete && el.naturalWidth>100));
@@ -124,6 +133,7 @@ try {
     }
     const table = await inspect('T');
     await image.evaluate(el=>el.scrollIntoView({block:'end'}));
+    await table.getByRole('button',{name:t.copyAll,exact:true}).waitFor();
     assert.equal(await table.locator('tbody tr').count(),100);
     assert.match(await table.locator('thead').innerText(),/Signal/);
     const first = table.locator('tbody td').first();
@@ -150,12 +160,16 @@ try {
     await matrix.locator('tbody td').first().filter({hasText:'6001'}).waitFor();
     await capture('matrix');
     const sourceTab = page.locator('.tab').filter({has:page.getByText('DampedResponse.mlx',{exact:true})}).first();
+    const closedAt = Date.now();
     await sourceTab.click({button:'middle'});
     await matrix.locator('.status').filter({hasText:/Session closed|会话已结束/}).waitFor({timeout:60000});
     assert.ok(await matrix.locator('.tools button').first().isDisabled());
     assert.equal(await matrix.locator('tbody td').first().innerText(),'6001');
-    for (let i=0;i<40 && added().length;i++) await page.waitForTimeout(500);
-    assert.deepEqual(added(),[],'运行时未退出');
+    // Ignore unrelated processes launched only after this session was closed.
+    const remaining = ()=>added().filter(id=>running.includes(id));
+    while (remaining().length && Date.now()-closedAt<60000) await page.waitForTimeout(500);
+    assert.deepEqual(remaining(),[],'运行时未退出');
+    console.log('Session processes exited',running.length,'after',Date.now()-closedAt,'ms');
     assert.equal(await hash(),before);
     console.log('Output UI PASS',dark?'dark':'light');
 } catch(e) {

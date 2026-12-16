@@ -2,13 +2,15 @@
 
 在 VS Code 中开发 MATLAB 脚本、阅读和编辑二进制 Live Script，并用真实 MATLAB 会话执行代码。项目由 XIWEI 发起。
 
-**当前版本 v0.4.0**　支持离线阅读、编辑和受限保存，按需启动 MATLAB，运行代码块、原生分节或整个文档。新图形在对应代码块下显示，点击变量名可分页查看矩阵与表格。每份 .mlx 独立维护变量，分屏共享同一会话。普通 .m 文件仍由已有编辑器处理。
+**当前版本 v0.5.0**　支持离线阅读、编辑和受限保存，按需启动 MATLAB，运行代码块、原生分节或整个文档。新图形在对应代码块下显示，点击变量名可分页查看矩阵与表格。每份 .mlx 独立维护变量，分屏共享同一会话。普通 .m 文件仍由已有编辑器处理。
+
+扩展界面跟随 VS Code 显示语言，支持简体中文和英文，其他语言使用英文。通过命令面板的 `Configure Display Language` 切换并重启窗口。用户文档、图题、变量名及 MATLAB 输出保留原文。
 
 ## 从这里开始
 
 从源码构建时，在项目根目录用 Node.js 24 和 npm 依次运行 `npm ci` 和 `npm run package`。安装包不纳入 Git。已有安装包可跳过构建。
 
-在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.4.0.vsix`。安装后打开本地 .mlx 文件。离线阅读和编辑无需 Python、MATLAB 或 MathWorks 官方扩展。
+在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.5.0.vsix`。安装后打开本地 .mlx 文件。离线阅读和编辑无需 Python、MATLAB 或 MathWorks 官方扩展。
 
 如果首次冷启动时 VS Code 已经显示二进制文本提示，等窗口加载后关闭并重开文件，或在标签页右键选择“重新打开方式” → “MATLAB Live Script Editor”。更多操作见 [编辑器使用说明](resources/README.md)。
 
@@ -16,7 +18,7 @@
 
 ## MATLAB Runtime
 
-点击状态栏的 MATLAB 打开运行时面板。浏览文件、查看侧栏和编辑参数均不会启动 MATLAB。首次执行或点击 Start MATLAB 才启动独立 Python 和 MATLAB 进程。关闭最后一个文档标签将释放会话。工作目录初始为所属工作区根目录，之后保留 cd 的结果。具体环境配置和快捷键见 [运行指南](resources/README.md)。
+点击状态栏的 MATLAB 打开运行时面板。浏览文件、查看侧栏和编辑参数均不会启动 MATLAB。首次执行或点击“启动 MATLAB”（Start MATLAB） 才启动独立 Python 和 MATLAB 进程。关闭最后一个文档标签将释放会话。工作目录初始为所属工作区根目录，之后保留 cd 的结果。具体环境配置和快捷键见 [运行指南](resources/README.md)。
 
 ## 调试与验证
 
@@ -31,6 +33,7 @@
 | `node tests/e2e/reader.mjs --dark` | 构建完成后检查深色界面，结果保存在 test-results |
 | `npm run test:runtime` | 真实 Engine 和 VS Code 浅色主题验收，深色使用 `node tests/e2e/runtime.mjs --dark` |
 | `npm run test:output` | 真实 Engine 图形、数据分页与分屏交互，深色使用 `node tests/e2e/output.mjs --dark` |
+| `node tests/e2e/reader.mjs --zh-cn`、`node tests/e2e/output.mjs --zh-cn` | 构建后在隔离窗口验证简中编辑及运行。默认测试英文，添加 `--dark` 切换深色主题。简中需已安装的 VS Code 中文语言包，见[验收说明](docs/15-v0.5验收报告.md) |
 | `npm run package` | 类型检查、构建和本地 VSIX 打包，不安装或发布 |
 
 实机测试用 `VSCODE_EXECUTABLE` 指定 Microsoft VS Code 可执行文件，用 `MATLAB_ROOT` 指定包含自带示例的 MATLAB 安装根目录。可设置同名环境变量，或将这两个键和路径字符串写入本地 `.local/test-paths.json`。环境变量优先。缺少示例时对应单测会跳过，实机测试需准备示例文件。扩展运行时不依赖这些路径。
@@ -56,6 +59,7 @@
 | Engine 和状态栏验收 | [12 v0.3 验收报告](docs/12-v0.3验收报告.md) |
 | 界面语言与回退规则 | [13 国际化计划](docs/13-多语言与国际化设计.md) |
 | 运行绘图与数据页验收 | [14 v0.4 验收报告](docs/14-v0.4验收报告.md) |
+| 简中和英文测试 | [15 v0.5 验收报告](docs/15-v0.5验收报告.md) |
 
 ## 目录导览
 

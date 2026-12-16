@@ -1,3 +1,4 @@
+import { language } from './language.mjs';
 import '../environment.mjs';
 import { execFileSync } from 'node:child_process';
 import { _electron as electron } from 'playwright-core';
@@ -33,6 +34,7 @@ const before = await hash();
 await mkdir('.vscode-test', { recursive: true });
 const profile = await mkdtemp(resolve('.vscode-test/ui-'));
 await mkdir(join(profile, 'User'));
+const {locale,t} = await language(profile);
 const dark = process.argv.includes('--dark');
 await writeFile(join(profile, 'User/settings.json'), JSON.stringify({
     'workbench.colorTheme': dark ? 'Default Dark Modern' : 'Default Light Modern',
@@ -46,7 +48,7 @@ const app = await electron.launch({ executablePath, timeout: 30000, args: [
     '--user-data-dir=' + profile, '--extensions-dir=' + join(profile,'extensions'),
     '--extensionDevelopmentPath=' + process.cwd(),
     '--skip-welcome','--skip-release-notes','--disable-updates','--disable-telemetry',
-    '--new-window'
+    '--locale='+locale, '--new-window'
 ] });
 let page;
 try {
@@ -74,6 +76,9 @@ try {
     }
     assert.ok(frame, 'Reader missing in ' + page.frames().map(f => f.url().split('?')[0]));
     page.setDefaultTimeout(8000);
+    assert.equal(await frame.locator('html').getAttribute('lang'),locale);
+    await frame.getByText('▷ '+t.runAll,{exact:true}).waitFor();
+    console.log('Confirmed editor language',locale);
     const cells = frame.locator('.cell');
     assert.equal(await cells.count(),2);
     const capture = async name=>{
@@ -91,12 +96,12 @@ try {
         await page.waitForTimeout(200);
     }
     assert.ok(side,'Runtime sidebar not loaded');
-    assert.equal(await side.locator('strong').innerText(),'Not Started');
+    assert.equal(await side.locator('strong').innerText(),t['Not Started']);
     assert.deepEqual(added(),[]);
     await capture('runtime-idle');
-    await frame.getByText('▷ Run All',{exact:true}).click();
+    await frame.getByText('▷ '+t.runAll,{exact:true}).click();
     await side.locator('strong[data-phase="Ready"],strong[data-phase="Error"]').waitFor({timeout:120000});
-    assert.equal(await side.locator('strong').innerText(),'Ready',await side.locator('main').innerText());
+    assert.equal(await side.locator('strong').innerText(),t.Ready,await side.locator('main').innerText());
     await frame.locator('.live.success').nth(1).waitFor();
     assert.match(await frame.locator('.live pre').innerText(),/3.00.*101/);
     assert.equal(await side.locator('td:first-child').count(),5);
@@ -108,9 +113,9 @@ try {
     await page.keyboard.press('Control+Enter');
     await page.waitForTimeout(1000);
     assert.deepEqual(added().sort(),started.sort());
-    await cells.last().getByText('运行本节').click();
+    await cells.last().getByText(t.runSection).click();
     await page.waitForTimeout(1000);
-    await side.getByText('Reset to Workspace Root').click();
+    await side.getByText(t.rootDir).click();
     await page.waitForTimeout(700);
     if (dark) {
         const content = cells.first().locator('.cm-content');
@@ -122,7 +127,7 @@ try {
         await page.keyboard.press('Control+Enter');
         await side.locator('strong[data-phase="Running"]').waitFor();
         await capture('runtime-running');
-        await side.getByText('Stop',{exact:true}).click();
+        await side.getByText(t.stop,{exact:true}).click();
         await frame.locator('.live.cancelled').waitFor();
         await side.locator('strong[data-phase="Ready"]').waitFor();
         await content.click();
