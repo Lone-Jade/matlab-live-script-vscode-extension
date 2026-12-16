@@ -1,3 +1,4 @@
+import { tr } from '../l10n';
 import { position, type Preview } from '../../shared/protocol/Data';
 import { randomUUID } from 'node:crypto';
 import type { Block } from '../../shared/model/Document';
@@ -8,7 +9,7 @@ export function plan(blocks:Block[], scope:Scope, id:number) {
     let selected = blocks;
     if (scope!=='all') {
         const i = blocks.findIndex(b=>b.id===id && b.kind==='code');
-        if (i<0) throw Error('请先选择一个代码块');
+        if (i<0) throw Error(tr('Select a code block first.'));
         let from = i, to = i+1;
         if (scope==='section') {
             while (from>0 && blocks[from-1].kind!=='break') from--;
@@ -17,9 +18,9 @@ export function plan(blocks:Block[], scope:Scope, id:number) {
         selected = blocks.slice(from,to);
     }
     if (selected.some(b=>b.kind==='unknown' || (b.kind==='code' && (b.locked || /^\s*function\b/m.test(b.content)))))
-        throw Error('所选范围含任务、未知对象或局部函数。请单独运行可识别的代码块，或使用 MATLAB 打开。');
+        throw Error(tr('The selection includes a task, an unknown object or a local function. Run individual code blocks or open the file in MATLAB.'));
     const cells = selected.filter(b=>b.kind==='code' && b.content.trim());
-    if (!cells.length) throw Error('没有可运行的代码');
+    if (!cells.length) throw Error(tr('No runnable code.'));
     const ordinals = new Map(blocks.filter(b=>b.kind==='code').map((b,i)=>[b.id,i+1]));
     return cells.map(b=>({id:b.id,source:b.content,ordinal:ordinals.get(b.id)!}));
 }
@@ -71,7 +72,7 @@ export class Runtime {
     async page(name:string,row:number,col:number) {
         const bridge = this.bridge;
         if (!bridge || this.state.phase!=='Ready' || !position(row) || !position(col) ||
-            !this.state.variables.some(v=>v.name===name)) throw Error('Unavailable variable');
+            !this.state.variables.some(v=>v.name===name)) throw Error(tr('Variable unavailable.'));
         return bridge.call<Preview>('page',{name,row,col});
     }
 
@@ -153,7 +154,7 @@ export class Runtime {
             await this.sync(bridge);
             if (generation!==this.generation) return;
             this.update({phase:'Ready',current:undefined,since:undefined,
-                message:version!==this.revision && cells.length?'文档已修改，结果过期。后续代码块已停止。':this.state.message});
+                message:version!==this.revision && cells.length?tr('The document changed. Results are stale and remaining blocks were skipped.'):this.state.message});
         } catch(e) {
             if (generation===this.generation) this.fail(e);
         }
@@ -169,7 +170,7 @@ export class Runtime {
         try {
             const {accepted} = await bridge.call<{accepted:boolean}>('interrupt',{executionId});
             if (!accepted && executionId===this.executionId)
-                this.update({message:'未能中断当前计算，等待完成后停止。'});
+                this.update({message:tr('Could not interrupt this computation. Execution will stop after this block.')});
         } catch(e) {
             if (executionId===this.executionId) this.update({message:reason(e)});
         }
@@ -182,7 +183,7 @@ export class Runtime {
             if (bridge===this.bridge) this.update({directory,...workspace});
         } catch(e) {
             // A workspace inspection failure should not discard a successful computation.
-            if (bridge===this.bridge) this.update({directory,variables:[],total:0,message:'变量读取失败 · '+reason(e)});
+            if (bridge===this.bridge) this.update({directory,variables:[],total:0,message:tr('Could not read variables · {0}',reason(e))});
         }
     }
 

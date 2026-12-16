@@ -1,9 +1,9 @@
 {
   "name": "matlab-live-script",
-  "displayName": "MATLAB Live Script Editor",
+  "displayName": "%displayName%",
   "publisher": "xiwei",
-  "description": "编辑 MATLAB Live Script，按需启动独立 MATLAB 会话，运行代码并查看变量和输出。",
-  "version": "0.4.0",
+  "description": "%description%",
+  "version": "0.5.0",
   "private": true,
   "license": "UNLICENSED",
   "engines": {
@@ -29,7 +29,7 @@
     "customEditors": [
       {
         "viewType": "matlabLiveScript.reader",
-        "displayName": "MATLAB Live Script Editor",
+        "displayName": "%displayName%",
         "selector": [
           {
             "filenamePattern": "*.mlx"
@@ -41,15 +41,15 @@
     "commands": [
       {
         "command": "matlabLiveScript.new",
-        "title": "MATLAB Live Script: 新建空白 MLX"
+        "title": "%new%"
       },
       {
         "command": "matlabLiveScript.recover",
-        "title": "MATLAB Live Script: 从备份恢复为副本"
+        "title": "%recover%"
       },
       {
         "command": "matlabLiveScript.diagnose",
-        "title": "MATLAB Live Script: 检查 Engine 环境"
+        "title": "%diagnose%"
       }
     ],
     "configuration": {
@@ -66,13 +66,13 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "已安装 matlabengine 的 Python 解释器绝对路径。留空检测 matlab-mlx 环境。"
+          "description": "%pythonPath%"
         },
         "matlabLiveScript.matlabRoot": {
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "MATLAB 安装根目录。留空自动检测。"
+          "description": "%matlabRoot%"
         }
       }
     },
@@ -80,7 +80,7 @@
       "activitybar": [
         {
           "id": "matlabLiveScript",
-          "title": "MATLAB Runtime",
+          "title": "%runtime%",
           "icon": "resources/runtime.svg"
         }
       ]
@@ -89,7 +89,7 @@
       "matlabLiveScript": [
         {
           "id": "matlabLiveScript.runtime",
-          "name": "MATLAB Runtime",
+          "name": "%runtime%",
           "type": "webview"
         }
       ]
@@ -137,5 +137,6 @@
     "typescript": "^5.9.0",
     "vite": "^7.0.0",
     "vitest": "^4.0.0"
-  }
+  },
+  "l10n": "./l10n"
 }

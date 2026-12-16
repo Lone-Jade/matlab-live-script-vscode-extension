@@ -1,3 +1,4 @@
+import { tr } from '../../l10n';
 import { SaxesParser } from 'saxes';
 import { limits } from '../validation/PackageValidator';
 
@@ -23,11 +24,11 @@ export function parseXml(input: string): Element {
     const stack: Element[] = [];
     let root: Element | undefined;
     let count = 0;
-    parser.on('doctype', () => { throw new Error('禁止 XML DTD 和外部实体'); });
+    parser.on('doctype', () => { throw new Error(tr('XML DTDs and external entities are not allowed.')); });
     let start = 0;
     parser.on('opentagstart', () => { start = input.lastIndexOf('<', parser.position - 1); });
     parser.on('opentag', tag => {
-        if (stack.length >= limits.depth || ++count > limits.nodes) throw new Error('XML 结构超过限制');
+        if (stack.length >= limits.depth || ++count > limits.nodes) throw new Error(tr('XML structure exceeds the limit.'));
         const attrs = new Map<string, string>();
         for (const attr of Object.values(tag.attributes)) {
             if (attr.uri === W || !attr.uri) attrs.set(attr.local, attr.value);
@@ -45,6 +46,6 @@ export function parseXml(input: string): Element {
     parser.on('cdata', append);
     parser.on('closetag', () => { stack.pop()!.end = parser.position; });
     parser.write(input).close();
-    if (!root) throw new Error('空 XML 部件');
+    if (!root) throw new Error(tr('Empty XML part.'));
     return root;
 }

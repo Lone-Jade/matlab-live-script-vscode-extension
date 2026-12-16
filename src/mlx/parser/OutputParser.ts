@@ -1,3 +1,4 @@
+import { tr } from '../../l10n';
 import type { Output, Region } from '../../../shared/model/Document';
 import { child, parseXml, value, type Element } from './Xml';
 import { readPng } from '../validation/PackageValidator';
@@ -10,7 +11,7 @@ function index(text: string) {
 }
 export function parseOutputs(xml: string) {
     const root = parseXml(xml);
-    if (root.name !== 'embeddedOutputs') throw new Error('未知历史输出格式');
+    if (root.name !== 'embeddedOutputs') throw new Error(tr('Unknown saved output format.'));
     const images = new Map<number, string>();
     const outputs = elements(child(root, 'outputArray')).map((el, id): Output => {
         const type = value(el, 'type');
@@ -23,9 +24,9 @@ export function parseOutputs(xml: string) {
                 images.set(id, uri);
                 return { kind: 'figure', ...dims };
             }
-            return { kind: 'unknown', type: '图形格式或尺寸不受支持' };
+            return { kind: 'unknown', type: tr('Unsupported image format or dimensions') };
         }
-        return { kind: 'unknown', type: type || '未识别类型' };
+        return { kind: 'unknown', type: type || tr('Unknown type') };
     });
     const regions = elements(child(root, 'regionArray')).map((el): Region => {
         const code = child(el, 'code');

@@ -1,1 +1,11 @@
-{"figureDpi":"Inline PNG resolution in DPI. Takes effect in the next MATLAB session."}
+{
+  "figureDpi": "Inline PNG resolution in DPI. Takes effect in the next MATLAB session.",
+  "displayName": "MATLAB Live Script Editor",
+  "description": "Edit MATLAB Live Scripts, run code on demand in isolated MATLAB sessions, and explore variables and outputs.",
+  "new": "MATLAB Live Script: New Blank MLX",
+  "recover": "MATLAB Live Script: Restore a Backup as a Copy",
+  "diagnose": "MATLAB Live Script: Check Engine Environment",
+  "runtime": "MATLAB Runtime",
+  "pythonPath": "Absolute path to a Python interpreter with matlabengine installed. Leave blank to detect the matlab-mlx environment.",
+  "matlabRoot": "MATLAB installation folder. Leave blank for automatic detection."
+}

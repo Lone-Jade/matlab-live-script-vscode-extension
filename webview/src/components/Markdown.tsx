@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { memo } from 'react';
 import { mathjax } from 'mathjax-full/js/mathjax.js';
 import { TeX } from 'mathjax-full/js/input/tex.js';
@@ -29,7 +30,7 @@ export const Markdown = memo(function Markdown({source}:{source:string}) {
     let warning = '';
     try { richXml(source); } catch (error) { warning = (error as Error).message; }
     return <div className="preview">
-        {source ? <div dangerouslySetInnerHTML={{__html:md.render(source)}}/> : <span className="hint">点击输入 Markdown，支持 $…$ 和 $$…$$</span>}
+        {source ? <div dangerouslySetInnerHTML={{__html:md.render(source)}}/> : <span className="hint">{t.mdHint}</span>}
         {warning && <small role="alert">{warning}</small>}
     </div>;
 });

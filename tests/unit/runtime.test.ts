@@ -106,7 +106,7 @@ it('失败后停止队列，读取变量失败不会销毁会话',async()=>{
     expect(call.mock.calls.filter(([m])=>m==='execute')).toHaveLength(1);
     expect(d.state.results[0].status).toBe('failed');
     expect(d.state.phase).toBe('Ready');
-    expect(d.state.message).toContain('变量读取失败');
+    expect(d.state.message).toContain('Could not read variables');
     expect(shutdown).not.toHaveBeenCalled();
 });
 it('运行还未完成时终止会话，迟到的结果不覆盖关闭状态',async()=>{

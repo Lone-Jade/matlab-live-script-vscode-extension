@@ -17,3 +17,4 @@
 !matlab/+mlxbridge/page.m
 !resources/data.js
 !resources/data.css
+!l10n/bundle.l10n*.json

@@ -1,3 +1,4 @@
+import { tr } from '../../l10n';
 import type { ParsedDocument } from '../../../shared/model/Document';
 import { OpcPackage } from '../package/OpcPackage';
 import { safeName } from '../validation/PackageValidator';
@@ -16,9 +17,9 @@ export class TypeScriptMlxCodec implements IMlxCodec {
         try {
             const entries = Array.from(zip.entries.keys());
             const types = parseXml(await zip.xml('[Content_Types].xml'));
-            if (types.name !== 'Types') throw new Error('缺少 OPC 类型声明');
+            if (types.name !== 'Types') throw new Error(tr('Missing OPC content types.'));
             const rels = parseXml(await zip.xml('_rels/.rels'));
-            if (rels.name !== 'Relationships') throw new Error('无法识别 OPC 关系');
+            if (rels.name !== 'Relationships') throw new Error(tr('Unrecognized OPC relationships.'));
             const paths = new Map<string, string>();
             for (const el of rels.children) {
                 if (el.name !== 'Relationship' || el.attrs.get('TargetMode') === 'External') continue;
@@ -26,11 +27,11 @@ export class TypeScriptMlxCodec implements IMlxCodec {
                 if (!/^https?:\/\/schemas\.mathworks\.com\//.test(type)) continue;
                 const key = type.split('/').pop()!;
                 if (!['document','output','coreProperties','corePropertiesExtension'].includes(key)) continue;
-                if (paths.has(key)) throw new Error('重复的文档部件关系');
+                if (paths.has(key)) throw new Error(tr('Duplicate document relationship.'));
                 paths.set(key, safeName(decodeURIComponent(el.attrs.get('Target') ?? '').replace(/^\//, '')));
             }
             const source = paths.get('document');
-            if (!source) throw new Error('找不到 MATLAB 正文关系');
+            if (!source) throw new Error(tr('Missing MATLAB document relationship.'));
             const body = parseDocument(await zip.xml(source));
             const doc: ParsedDocument = {
                 ...body, entries, release: '', version: '', images: new Map(),
@@ -42,9 +43,9 @@ export class TypeScriptMlxCodec implements IMlxCodec {
                     Object.assign(doc, parseOutputs(await zip.xml(output)));
                     const mapping = resolveRegions(doc.blocks, doc.regions, doc.outputs.length);
                     doc.unassigned = mapping.unassigned;
-                    if (mapping.invalid) doc.diagnostics.push('部分历史输出索引无效。');
+                    if (mapping.invalid) doc.diagnostics.push(tr('Some saved output indices are invalid.'));
                 } catch {
-                    doc.diagnostics.push('无法读取历史输出，仍可浏览正文。');
+                    doc.diagnostics.push(tr('Could not read saved outputs. The document is still available.'));
                 }
             }
             for (const [key, field, tag] of [
@@ -54,7 +55,7 @@ export class TypeScriptMlxCodec implements IMlxCodec {
                 const path = paths.get(key);
                 if (path) {
                     try { doc[field] = value(parseXml(await zip.xml(path)), tag).trim(); }
-                    catch { doc.diagnostics.push('无法读取部分版本信息。'); }
+                    catch { doc.diagnostics.push(tr('Some version details could not be read.')); }
                 }
             }
             return doc;

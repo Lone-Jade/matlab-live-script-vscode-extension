@@ -1,3 +1,4 @@
+import { tr } from '../../l10n';
 import { describeBlock } from './Editable';
 import type { Block, Run } from '../../../shared/model/Document';
 import { W, child, parseXml, type Element } from './Xml';
@@ -33,13 +34,13 @@ function richText(p: Element): Run[] {
 export function parseDocument(xml: string) {
     const root = parseXml(xml);
     const body = child(root, 'body', W);
-    if (root.name !== 'document' || root.ns !== W || !body) throw new Error('无法识别 Live Script 正文结构');
+    if (root.name !== 'document' || root.ns !== W || !body) throw new Error(tr('Unrecognized Live Script document structure.'));
     const blocks: Block[] = [];
     const sections: number[][] = [[]];
     const diagnostics = new Set<string>();
     function append(kind: Block['kind'], style = '', runs: Run[] = []) {
         const id = blocks.length;
-        if (id >= 20_000) throw new Error('文档块数量超过预览限制');
+        if (id >= 20_000) throw new Error(tr('Too many blocks to preview.'));
         const content = runs.map(run => run.text).join('');
         blocks.push({ id, kind, style, content, runs: kind === 'code' ? [] : runs, outputIds: [] });
         if (kind === 'break') sections.push([]);

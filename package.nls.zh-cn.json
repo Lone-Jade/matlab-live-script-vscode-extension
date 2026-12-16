@@ -1,1 +1,11 @@
-{"figureDpi":"行内 PNG 分辨率（DPI），下次启动 MATLAB 会话时生效。"}
+{
+  "figureDpi": "行内 PNG 分辨率（DPI），下次启动 MATLAB 会话时生效。",
+  "displayName": "MATLAB Live Script 编辑器",
+  "description": "编辑 MATLAB Live Script，按需启动独立 MATLAB 会话，运行代码并查看变量和输出。",
+  "new": "MATLAB Live Script: 新建空白 MLX",
+  "recover": "MATLAB Live Script: 从备份恢复为副本",
+  "diagnose": "MATLAB Live Script: 检查 Engine 环境",
+  "runtime": "MATLAB 运行时",
+  "pythonPath": "已安装 matlabengine 的 Python 解释器绝对路径。留空检测 matlab-mlx 环境。",
+  "matlabRoot": "MATLAB 安装根目录。留空自动检测。"
+}

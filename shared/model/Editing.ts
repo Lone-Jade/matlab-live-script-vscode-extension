@@ -1,3 +1,4 @@
+import { ui } from '../i18n';
 import type { Block, Control } from './Document';
 
 export type Edit =
@@ -13,24 +14,24 @@ export const literal = (control: Control) => String(control.data.value);
 export function validateControl(c: Control, value: string) {
     const d = c.data;
     if (typeof d.text !== 'string' || typeof value !== 'string' || !value.trim() ||
-        /[\r\n]/.test(value) || value.length > 8192) throw Error('控件需要单行非空值');
+        /[\r\n]/.test(value) || value.length > 8192) throw Error(ui.oneLine);
     switch (c.type) {
         case 'slider': {
             const { minimum: min, maximum: max, step } = d;
             const v = Number(value);
             if (min == null || max == null || step == null || ![min,max,step,v].every(Number.isFinite)
-                || step <= 0 || min >= max || v < min || v > max) throw Error('请检查滑块范围、步长和值');
+                || step <= 0 || min >= max || v < min || v > max) throw Error(ui.sliderRange);
             return v;
         }
         case 'comboBox':
             if (!Array.isArray(d.items) || !d.items.every(x => typeof x.value === 'string' && x.value.trim() && !/[\r\n]/.test(x.value))
-                || !d.items.some(x => x.value === value)) throw Error('初始值必须是下拉选项之一');
+                || !d.items.some(x => x.value === value)) throw Error(ui.dropdownValue);
             return value;
         case 'checkBox':
-            if (!['true','false'].includes(value)) throw Error('复选框仅接受 true 或 false');
+            if (!['true','false'].includes(value)) throw Error(ui.booleanValue);
             return value === 'true';
         case 'editField': return value;
-        default: throw Error('此控件仅供展示');
+        default: throw Error(ui.staticControl);
     }
 }
 
@@ -50,7 +51,7 @@ function changeCode(b: Block, content: string, target?: number, replacement?: Co
         if (target === i) return replacement!;
         if (end <= c.start) return { ...c, start: c.start + delta, end: c.end + delta };
         if (start >= c.end) return c;
-        if (c.type === 'button') throw Error('请保留运行按钮所在的占位字符');
+        if (c.type === 'button') throw Error(ui.keepButton);
         const left = Math.min(start,c.start), right = Math.max(left, Math.max(end,c.end) + delta);
         const next = { ...c, start: left, end: right, invalid: true };
         if (start >= c.start && end <= c.end) {
@@ -69,39 +70,39 @@ export function applyEdit(blocks: Block[], edit: Edit, nextId: number): Block[] 
     const list = blocks.slice();
     const index = list.findIndex(b => b.id === edit.id);
     const b = list[index];
-    if (!b && !(edit.op === 'insert' && edit.id === -1)) throw Error('找不到目标块');
+    if (!b && !(edit.op === 'insert' && edit.id === -1)) throw Error(ui.missingBlock);
     if (edit.op !== 'insert' && b.locked) throw Error(b.locked);
-    const requireCode = () => { if (b.kind !== 'code') throw Error('需要代码块'); };
+    const requireCode = () => { if (b.kind !== 'code') throw Error(ui.needCode); };
     switch (edit.op) {
         case 'insert': {
             const kind = edit.kind;
-            if (!['text','code','break'].includes(kind)) throw Error('无效块类型');
+            if (!['text','code','break'].includes(kind)) throw Error(ui.badBlock);
             list.splice(index+1,0,{ id:nextId, kind, style:kind, content:'', runs:[], outputIds:[],
                 markdown: kind === 'text' ? '' : undefined });
             break;
         }
         case 'remove':
-            if (list.length === 1) throw Error('请至少保留一个块');
+            if (list.length === 1) throw Error(ui.lastBlock);
             list.splice(index,1);
             break;
         case 'duplicate':
             list.splice(index+1,0,{ ...b,id:nextId,outputIds:[],controls:b.controls?.map(c=>({...c, original:undefined})) });
             break;
         case 'move':
-            if (!Number.isInteger(edit.to) || !list[edit.to]) throw Error('超出文档范围');
+            if (!Number.isInteger(edit.to) || !list[edit.to]) throw Error(ui.outside);
             list.splice(index,1);
             list.splice(edit.to,0,b);
             break;
         case 'change':
             if (typeof edit.text !== 'string' || edit.text.length > 8_000_000 || /\r/.test(edit.text))
-                throw Error('文本长度或换行不支持');
+                throw Error(ui.badText);
             if (b.kind === 'code') list[index] = changeCode(b,edit.text);
             else if (b.markdown !== undefined) list[index] = { ...b, markdown:edit.text };
-            else throw Error('只读段落');
+            else throw Error(ui.readOnlyParagraph);
             break;
         case 'attach': {
             requireCode();
-            if (typeof edit.name !== 'string' || !/^[a-zA-Z]\w{0,62}$/.test(edit.name)) throw Error('请输入有效的 MATLAB 变量名');
+            if (typeof edit.name !== 'string' || !/^[a-zA-Z]\w{0,62}$/.test(edit.name)) throw Error(ui.badName);
             const c = edit.control;
             const value = validateControl(c,literal(c));
             const prefix = b.content + (b.content && !b.content.endsWith('\n') ? '\n' : '') + edit.name + ' = ';
@@ -114,19 +115,19 @@ export function applyEdit(blocks: Block[], edit: Edit, nextId: number): Block[] 
         case 'control': {
             requireCode();
             const c = b.controls?.[edit.index];
-            if (!Number.isInteger(edit.index) || !c || c.type === 'button') throw Error('不可修改该控件');
+            if (!Number.isInteger(edit.index) || !c || c.type === 'button') throw Error(ui.controlLocked);
             if (edit.op === 'detach') {
                 list[index] = { ...b, controls:b.controls!.filter(x => x !== c) };
                 break;
             }
-            if (c.invalid) throw Error('控件已失去定位，请撤销或解除绑定');
+            if (c.invalid) throw Error(ui.invalidControl);
             const value = validateControl(c,edit.value);
             list[index] = changeCode(b,b.content.slice(0,c.start)+value+b.content.slice(c.end),edit.index,
                 { ...c,end:c.start+String(value).length,data:{...c.data,value} });
             break;
         }
-        default: throw Error('未知编辑操作');
+        default: throw Error(ui.badEdit);
     }
-    if (list.length > 20000) throw Error('块数量超限');
+    if (list.length > 20000) throw Error(ui.blockLimit);
     return list;
 }

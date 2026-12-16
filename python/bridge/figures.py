@@ -3,12 +3,13 @@ import hashlib
 import json
 from pathlib import Path
 import uuid
+from environment import BridgeError
 
 
 def image_digest(data):
     # Skip volatile ancillary chunks such as creation timestamps.
     if data[:8] != b"\x89PNG\r\n\x1a\n":
-        raise ValueError("Invalid PNG")
+        raise BridgeError("png")
     digest = hashlib.sha256()
     offset = 8
     while offset + 12 <= len(data):
@@ -52,7 +53,7 @@ class Figures:
                 continue
             path = self.folder / row["file"]
             if path.parent != self.folder or not path.name.startswith(token + "-") or path.is_symlink():
-                raise ValueError("Invalid snapshot path")
+                raise BridgeError("path")
             keep = False
             try:
                 size = path.stat().st_size
@@ -76,5 +77,5 @@ class Figures:
 
     def show(self, key):
         if key not in self.previous:
-            raise ValueError("Figure unavailable")
+            raise BridgeError("unavailable")
         return self.query("show", key)

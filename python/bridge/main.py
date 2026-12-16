@@ -8,7 +8,7 @@ import sys
 import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from environment import inspect_environment
+from environment import BridgeError, inspect_environment
 from figures import Figures
 
 wire = sys.stdout
@@ -19,6 +19,8 @@ def reply(request, result=None, error=None):
     data = dict(jsonrpc="2.0", id=request.get("id"))
     if error is not None:
         data["error"] = dict(code=-32000, message=str(error)[:4096])
+        if isinstance(error, BridgeError):
+            data["error"].update(vars(error))
     else:
         data["result"] = result
     print(json.dumps(data, ensure_ascii=True), file=wire, flush=True)
@@ -41,12 +43,14 @@ def read_requests(queue):
 
 
 class Output(io.StringIO):
+    truncated = False
+
     def write(self, text):
         available = max(0, 100_000 - self.tell())
         if available:
             super().write(text[:available])
-            if len(text) >= available:
-                super().write("\n[输出已截断]")
+        if len(text) > available:
+            self.truncated = True
         return len(text)
 
 
@@ -74,13 +78,13 @@ def page(eng, args):
     name, row, col = args["name"], args["row"], args["col"]
     if (not isinstance(name, str) or not name.isidentifier()
             or not all(type(i) is int and 1 <= i < 2**53 for i in (row, col))):
-        raise ValueError("Invalid page request")
+        raise BridgeError("invalidPage")
     rows = json.loads(eng.eval("builtin('jsonencode',builtin('whos'))", nargout=1))
     if isinstance(rows, dict):
         rows = [rows]
     var = next((v for v in rows[:500] if v["name"] == name), None)
     if not var:
-        raise ValueError("Variable unavailable")
+        raise BridgeError("missingVariable")
     if len(var["size"]) > 2 or var["class"] not in {
             "double", "single", "logical", "table", "string", "char", "cell",
             "datetime", "duration", "categorical", "int8", "int16", "int32",
@@ -104,7 +108,8 @@ def serve():
                         result = dict(status="cancelled")
                     else:
                         result = dict(status="failed", error=str(exc)[:8192])
-                result.update(stdout=out.getvalue(), stderr=err.getvalue())
+                result.update(stdout=out.getvalue(), stderr=err.getvalue(),
+                              truncated=out.truncated or err.truncated)
                 try:
                     result.update(figures.capture())
                 except Exception as exc:
@@ -131,22 +136,22 @@ def serve():
                     reply(req, dict(accepted=ok))
                     continue
                 if active:
-                    raise RuntimeError("MATLAB 正在执行")
+                    raise BridgeError("busy")
                 if method == "connect":
                     if eng is not None:
-                        raise RuntimeError("已有会话")
+                        raise BridgeError("connected")
                     info = inspect_environment(args.get("root", ""))
                     import matlab.engine
                     eng = matlab.engine.start_matlab()
                     if Path(eng.matlabroot()).resolve() != Path(info["root"]):
-                        raise RuntimeError("启动的 MATLAB 与 Engine 配置不匹配")
+                        raise BridgeError("wrongRoot")
                     eng.cd(args["directory"], nargout=0)
                     figures = Figures(eng, sys.argv[1], sys.argv[2])
                     reply(req, dict(release=info["release"], directory=eng.pwd()))
                 elif method == "getStatus":
                     reply(req, dict(connected=eng is not None))
                 elif eng is None:
-                    raise RuntimeError("尚未启动 MATLAB")
+                    raise BridgeError("offline")
                 elif method == "execute":
                     try:
                         figures.begin()
@@ -173,7 +178,7 @@ def serve():
                     eng = None
                     reply(req, True)
                 else:
-                    raise ValueError("未知方法")
+                    raise BridgeError("unknown")
             except Exception as exc:
                 reply(req, error=exc)
     finally:

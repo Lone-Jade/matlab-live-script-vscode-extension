@@ -1,4 +1,4 @@
-import { messages } from '../../shared/i18n';
+import { t } from './i18n';
 import type { Snapshot } from '../../shared/protocol/Runtime';
 import { applyEdit, type Edit } from '../../shared/model/Editing';
 import { busy, type RuntimeRequest, type RuntimeState, type Scope, type CellResult } from '../../shared/protocol/Runtime';
@@ -17,7 +17,6 @@ declare function acquireVsCodeApi(): {
     setState(state: State): void;
     postMessage(message: Request|RuntimeRequest): void;
 };
-const t = messages(document.documentElement.lang);
 const api = acquireVsCodeApi();
 const state = api.getState() ?? { hidden: false, folded: [], scroll: 0 };
 function save(change: Partial<State>) {
@@ -59,15 +58,15 @@ function Figure({ item, id, revision }: { item: Extract<Output, { kind: 'figure'
         return () => { observer.disconnect(); window.removeEventListener('message', receive); };
     }, [revision, id]);
     return <figure>
-        <figcaption><span>Figure · {item.width} × {item.height}</span>
-            <button aria-label="缩小图形" disabled={zoom <= 50} onClick={() => setZoom(zoom - 25)}><Icon name="minus"/></button>
-            <button title="恢复原始大小" onClick={() => setZoom(100)}>{zoom}%</button>
-            <button aria-label="放大图形" disabled={zoom >= 300} onClick={() => setZoom(zoom + 25)}><Icon name="plus"/></button>
+        <figcaption><span>{t.figure} · {item.width} × {item.height}</span>
+            <button aria-label={t.minus} disabled={zoom <= 50} onClick={() => setZoom(zoom - 25)}><Icon name="minus"/></button>
+            <button title={t.reset} onClick={() => setZoom(100)}>{zoom}%</button>
+            <button aria-label={t.plus} disabled={zoom >= 300} onClick={() => setZoom(zoom + 25)}><Icon name="plus"/></button>
         </figcaption>
         <div className="image" ref={ref}>
-            {error ? <p>图形数据无法解码。</p> :
+            {error ? <p>{t.invalid}</p> :
                 <div style={{ width: 'min(' + item.width * zoom / 100 + 'px, ' + zoom + '%)', aspectRatio: String(item.width / item.height), maxHeight: uri ? undefined : '85vh' }}>
-                    {uri && <img src={uri} alt={'历史图形 ' + (id + 1)} onError={() => setError(true)} />}
+                    {uri && <img src={uri} alt={t.savedFigure+' ' + (id + 1)} onError={() => setError(true)} />}
                 </div>}
         </div>
     </figure>;
@@ -78,22 +77,22 @@ function Outputs({ ids, view, revision, other = false }: {
 }) {
     if (!ids.length) return null;
     return <section className="results">
-        <div className="result-label"><Icon name="output"/>{other ? '其他历史输出 · 未确定对应代码' : '历史输出'}</div>
+        <div className="result-label"><Icon name="output"/>{other ? t.extraOutputs : t.savedOutputs}</div>
         {ids.map(id => {
             const item = view.outputs[id];
             if (item.kind === 'text') return <pre key={id}>{item.text}</pre>;
             if (item.kind === 'figure') return <Figure key={id} {...{ id, item, revision }} />;
-            return <p key={id} className="hint">暂不支持此输出 · {item.type}</p>;
+            return <p key={id} className="hint">{t.unknownOutput} · {item.type}</p>;
         })}
     </section>;
 }
 function TextBlock({ block }: { block: Block }) {
-    if (block.kind === 'unknown' && block.content) return <p className="task">{block.content} · 仅展示</p>;
+    if (block.kind === 'unknown' && block.content) return <p className="task">{block.content} · {t.displayOnly}</p>;
     if (block.kind === 'break') return <hr/>;
     const Tag = block.kind === 'title' ? 'h1' : block.kind === 'heading' ? 'h2' : block.kind === 'subheading' ? 'h3' : 'p';
     return <Tag>{block.runs.map((run, key) =>
         <span key={key} className={[run.bold && 'bold', run.italic && 'italic', run.link && 'link'].filter(Boolean).join(' ')}>{run.text}</span>)}
-        {block.kind === 'unknown' && <small className="hint"> 暂不支持此格式 · {block.style}</small>}
+        {block.kind === 'unknown' && <small className="hint"> {t.unknownStyle} · {block.style}</small>}
     </Tag>;
 }
 
@@ -139,16 +138,17 @@ function Plot({plot,open}:{plot:Snapshot;open:boolean}) {
 }
 
 function Result({result:r,runtime}:{result:CellResult;runtime:RuntimeState}) {
-    const label = {running:'运行中',failed:'运行失败',success:'运行完成',cancelled:'已取消'}[r.status];
+    const label = {running:t.Running,failed:t.failed,success:t.success,cancelled:t.cancelled}[r.status];
     return <section className={'results live '+r.status+(r.stale?' stale':'')}>
         <div className="result-label"><Icon name="output"/>{label}
             {r.status!=='running' && <span>{(r.elapsed/1000).toFixed(3)} s</span>}
-            {r.stale && <span>已过期</span>}
+            {r.stale && <span>{t.expired}</span>}
         </div>
         {r.issues?.map(issue=><p key={issue} className="warning">{t[issue]}</p>)}
         {r.figures?.map(plot=><Plot key={plot.id} plot={plot}
             open={runtime.phase==='Ready' && !!runtime.openFigures?.includes(plot.key)}/>)}
         {r.stdout && <pre>{r.stdout}</pre>}
+        {r.truncated && <p className="warning">{t.textTruncated}</p>}
         {r.stderr && <pre className="warning">{r.stderr}</pre>}
         {r.error && !r.stderr.includes(r.error) && <pre role="alert">{r.error}</pre>}
     </section>;
@@ -219,28 +219,28 @@ function Reader({view,revision,copied,refresh,send,runtime}:DocumentMessage & {
     let ordinal = 0;
     return <>
         <header><div className="tools">
-            {view.readOnly ? <span title={view.readOnly} className="read"><Icon name="lock"/>只读</span> : <>
-                <button className="primary" onClick={()=>insert('code')}><Icon name="plus"/>代码</button>
+            {view.readOnly ? <span title={view.readOnly} className="read"><Icon name="lock"/>{t.ro}</span> : <>
+                <button className="primary" onClick={()=>insert('code')}><Icon name="plus"/>{t.code}</button>
                 <button onClick={()=>insert('text')}><Icon name="plus"/>Markdown</button>
-                <button onClick={()=>insert('break')}><Icon name="plus"/>分节</button>
+                <button onClick={()=>insert('break')}><Icon name="plus"/>{t.section}</button>
                 <span className="divider"/>
-                <button className="run" disabled={running || !codes.length} title="Ctrl+Alt+Enter" onClick={()=>run('all')}>▷ Run All</button>
-                <button disabled={!running || runtime?.phase==='Stopping'} onClick={()=>api.postMessage({type:'stop'})}>■ Stop</button>
+                <button className="run" disabled={running || !codes.length} title="Ctrl+Alt+Enter" onClick={()=>run('all')}>▷ {t.runAll}</button>
+                <button disabled={!running || runtime?.phase==='Stopping'} onClick={()=>api.postMessage({type:'stop'})}>■ {t.stop}</button>
                 <span className="divider"/>
             </>}
-            <button disabled={!codes.length} onClick={()=>hide(!hidden)}><Icon name="code"/>{hidden?'显示代码':'隐藏代码'}</button>
-            <button disabled={!folded.length && !hidden} onClick={()=>{fold([]);hide(false);}}><Icon name="expand"/>展开全部</button>
-            <button title="重新读取文件" aria-label="刷新" onClick={refresh}><Icon name="refresh"/><span className="long">刷新</span></button>
-            {runtime ? <button className="release" title="MATLAB Runtime" onClick={()=>api.postMessage({type:'showRuntime'})}>
-                {runtime.release || 'MATLAB'} · {runtime.phase}</button> :
+            <button disabled={!codes.length} onClick={()=>hide(!hidden)}><Icon name="code"/>{hidden?t.showCode:t.hideCode}</button>
+            <button disabled={!folded.length && !hidden} onClick={()=>{fold([]);hide(false);}}><Icon name="expand"/>{t.expandAll}</button>
+            <button title={t.reread} aria-label={t.refresh} onClick={refresh}><Icon name="refresh"/><span className="long">{t.refresh}</span></button>
+            {runtime ? <button className="release" title={t.runtime} onClick={()=>api.postMessage({type:'showRuntime'})}>
+                {runtime.release || 'MATLAB'} · {t[runtime.phase]}</button> :
                 <span className="release" title={view.version}>{view.release}</span>}
         </div></header>
         <main>
             {runtime?.message && <div className="guard" role="status">{runtime.message}</div>}
-            {view.copyOnly && <div className="guard">{view.copyOnly}，编辑后请保留原件。
-                <button onClick={()=>api.postMessage({type:'saveCopy'})}>另存无结果副本</button></div>}
+            {view.copyOnly && <div className="guard">{view.copyOnly} · {t.keepOriginal}
+                <button onClick={()=>api.postMessage({type:'saveCopy'})}>{t.saveCopy}</button></div>}
             {view.readOnly && <small className="hint">{view.readOnly}</small>}
-            {hidden && !view.outputs.length && codes.length===view.blocks.length && <p>代码已隐藏。选择“显示代码”查看内容。</p>}
+            {hidden && !view.outputs.length && codes.length===view.blocks.length && <p>{t.hidden}</p>}
             {view.blocks.map((block,index)=>{
                 const {id,kind,markdown} = block;
                 const open = !folded.includes(id);
@@ -254,12 +254,12 @@ function Reader({view,revision,copied,refresh,send,runtime}:DocumentMessage & {
                         onDragOver={e=>{if (drag!=null) e.preventDefault();}}
                         onDrop={e=>{if (drag!=null) {e.preventDefault();send({op:'move',id:drag,to:index});dragging(undefined);}}}>
                         {!disabled && <div className="actions">
-                            <button draggable title="拖动排序" onDragStart={e=>{dragging(id);e.dataTransfer.setData('text/plain','');}}
+                            <button draggable title={t.drag} onDragStart={e=>{dragging(id);e.dataTransfer.setData('text/plain','');}}
                                 onDragEnd={()=>dragging(undefined)}>⠿</button>
-                            <button aria-label="上移" disabled={!index} onClick={()=>send({op:'move',id,to:index-1})}>↑</button>
-                            <button aria-label="下移" disabled={index===view.blocks.length-1} onClick={()=>send({op:'move',id,to:index+1})}>↓</button>
-                            <button aria-label="复制块" onClick={()=>send({op:'duplicate',id})}><Icon name="copy"/></button>
-                            <button aria-label="删除块" disabled={view.blocks.length===1} onClick={()=>send({op:'remove',id})}>×</button>
+                            <button aria-label={t.up} disabled={!index} onClick={()=>send({op:'move',id,to:index-1})}>↑</button>
+                            <button aria-label={t.down} disabled={index===view.blocks.length-1} onClick={()=>send({op:'move',id,to:index+1})}>↓</button>
+                            <button aria-label={t.duplicate} onClick={()=>send({op:'duplicate',id})}><Icon name="copy"/></button>
+                            <button aria-label={t.remove} disabled={view.blocks.length===1} onClick={()=>send({op:'remove',id})}>×</button>
                         </div>}
                         {isCode ? <section className="cell">
                             <div className="bar">
@@ -267,11 +267,11 @@ function Reader({view,revision,copied,refresh,send,runtime}:DocumentMessage & {
                                     <span className="count">{String(ordinal).padStart(2,'0')}</span></button>
                                 {!open && <span className="summary">{block.content.trim().split('\n',1)[0]}</span>}
                                 {!disabled && <>
-                                    <button className="run" disabled={running} title="Ctrl+Enter" onClick={()=>run('cell',id)}>▷ Run</button>
-                                    <button disabled={running} title="Ctrl+Shift+Enter" onClick={()=>run('section',id)}>运行本节</button>
+                                    <button className="run" disabled={running} title="Ctrl+Enter" onClick={()=>run('cell',id)}>▷ {t.run}</button>
+                                    <button disabled={running} title="Ctrl+Shift+Enter" onClick={()=>run('section',id)}>{t.runSection}</button>
                                 </>}
                                 <button className="copy" onClick={()=>api.postMessage({type:'copy',id,revision})}>
-                                    <Icon name={copied===id?'check':'copy'}/>{copied===id?'已复制':'复制代码'}</button>
+                                    <Icon name={copied===id?'check':'copy'}/>{copied===id?t.copied:t.copyCode}</button>
                             </div>
                             {open && <>
                                 <Controls {...{block,send,disabled}}/>
@@ -279,7 +279,7 @@ function Reader({view,revision,copied,refresh,send,runtime}:DocumentMessage & {
                             </>}
                         </section> : markdown!==undefined ? <>
                             {!disabled && editing===id && <section className="md-source">
-                                <div className="bar">Markdown<button className="copy" onClick={()=>setEditing(-1)}>完成</button></div>
+                                <div className="bar">Markdown<button className="copy" onClick={()=>setEditing(-1)}>{t.done}</button></div>
                                 <CodeCell content={markdown} md onChange={change}/>
                             </section>}
                             <div tabIndex={disabled?-1:0} className={disabled?'':'editable'} onClick={()=>{if (!disabled) setEditing(id);}}
@@ -345,12 +345,12 @@ function App() {
             return true;
         } catch(e) {setNotice((e as Error).message);return false;}
     }
-    function refresh(){ setNotice('正在刷新…'); api.postMessage({type:'refresh'}); }
+    function refresh(){ setNotice(t.refreshing); api.postMessage({type:'refresh'}); }
     return <>
         {notice && <aside role="status" onClick={()=>setNotice('')}>{notice}</aside>}
         {doc ? <Reader {...doc} {...{copied,refresh,send,runtime}}/> :
-            <main>{error ? <div role="alert"><h2>无法预览 Live Script</h2><p>{error}</p>
-                <button onClick={refresh}><Icon name="refresh"/>重新读取</button></div> : '正在读取 Live Script…'}</main>}
+            <main>{error ? <div role="alert"><h2>{t.previewError}</h2><p>{error}</p>
+                <button onClick={refresh}><Icon name="refresh"/>{t.retry}</button></div> : t.reading}</main>}
     </>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

@@ -11,6 +11,7 @@ export interface CellResult {
     issues?:('export'|'ui'|'limit')[];
     openFigures?:string[];
     status:'success'|'failed'|'cancelled'|'running';
+    truncated?:boolean;
     stdout:string; stderr:string; error?:string; elapsed:number; stale?:boolean;
 }
 export interface RuntimeState {

@@ -1,3 +1,4 @@
+import { tr } from '../../l10n';
 import { zipSync } from 'fflate';
 import { isDeepStrictEqual } from 'node:util';
 import type { Block, Control, ParsedDocument } from '../../../shared/model/Document';
@@ -18,7 +19,7 @@ function patch(source:string, edits:Patch[], base = 0) {
 }
 function controlXml(c:Control, code:string, source:string, node?:Element) {
     const text = code.slice(c.start,c.end);
-    if (c.invalid || text !== literal(c)) throw Error('控件定位失效，请撤销修改或解除该控件绑定');
+    if (c.invalid || text !== literal(c)) throw Error(tr('The control lost its position. Undo your edits or detach the control.'));
     const position = (offset:number) => {
         const lines = code.slice(0,offset).split('\n');
         return [lines.length-1,lines.at(-1)!.length];
@@ -36,7 +37,7 @@ function controlXml(c:Control, code:string, source:string, node?:Element) {
             const name = el.attrs.get('name')!;
             if (!Object.hasOwn(attrs,name) || String(attrs[name]) === old.get(name)) continue;
             const raw = source.slice(el.start,el.end);
-            if (!/w:val="[^"]*"/.test(raw)) throw Error('无法更新控件属性');
+            if (!/w:val="[^"]*"/.test(raw)) throw Error(tr('Could not update the control properties.'));
             edits.push({...el,value:raw.replace(/w:val="[^"]*"/,()=>'w:val="'+xml(String(attrs[name]))+'"')});
         }
         return patch(source.slice(node.start,node.end),edits,node.start);
@@ -60,7 +61,7 @@ function serializeBlock(b:Block, old:Block|undefined, source:string, el?:Element
             return rich.replace(/<w:pPr>.*?<\/w:pPr>/,()=>source.slice(props.start,props.end));
         return rich;
     }
-    if (b.kind !== 'code') throw Error('未知块不能重新生成');
+    if (b.kind !== 'code') throw Error(tr('Cannot regenerate an unknown block.'));
     const controls = b.controls ?? [];
     if (!el) return '<w:p><w:pPr><w:pStyle w:val="code"/></w:pPr><w:r><w:t>'+cdata(b.content)+
         '</w:t></w:r>'+controls.map(c=>controlXml(c,b.content,source)).join('')+'</w:p>';
@@ -87,27 +88,27 @@ export class Writer {
             for (const path of [documentPath,outputPath]) {
                 if (!rels.children.some(n=>n.attrs.get('Target')===path &&
                     n.attrs.get('Type')?.endsWith('/'+path.slice(7,-4)) && !n.attrs.has('TargetMode')))
-                    throw Error('非标准部件路径，仅支持阅读');
+                    throw Error(tr('Nonstandard part path. This document is read-only.'));
             }
             const source = await pkg.xml(documentPath);
             const root = parseXml(source), body = child(root,'body')!;
             if (!source.includes('<w:body>') || !source.includes('</w:body>') ||
                 body.children.length !== doc.blocks.length || body.children.some(n=>n.name==='sdt') ||
                 /<!--|<\?(?!xml )/.test(source) || body.text.trim() || doc.entries.some(p=>/signature/i.test(p)))
-                throw Error('文档包含未验证的容器或签名，仅支持阅读');
+                throw Error(tr('Unverified container or signature. This document is read-only.'));
             let copyOnly:string|undefined;
-            if (doc.release !== 'R2025a' || doc.blocks.some(b=>b.locked)) copyOnly = '此版本或结构尚未验证';
+            if (doc.release !== 'R2025a' || doc.blocks.some(b=>b.locked)) copyOnly = tr('This version or structure has not been verified');
             const output = await pkg.xml(outputPath);
             const clean = /^<embeddedOutputs><metaData><evaluationState>manual<\/evaluationState><layoutState>code<\/layoutState><outputStatus>ready<\/outputStatus>(?:<splitterState><proportion>[\d.]+<\/proportion><\/splitterState>)?<\/metaData><outputArray type="array"\/><regionArray type="array"\/><\/embeddedOutputs>$/;
             if (doc.outputs.length || doc.regions.length || !clean.test(output.replace(/^<\?xml[^>]+>\s*/, '').trim()))
-                copyOnly = '原文件包含历史结果或其他输出配置';
+                copyOnly = tr('The original contains saved results or other output settings');
             return new Writer(bytes,doc,source,body,copyOnly);
         } finally { pkg.close(); }
     }
 
     async encode(blocks:Block[], cleanCopy=false) {
         if (!cleanCopy && isDeepStrictEqual(blocks,this.doc.blocks)) return this.original;
-        if (!cleanCopy && this.copyOnly) throw Error(this.copyOnly+'，请另存无结果副本');
+        if (!cleanCopy && this.copyOnly) throw Error(this.copyOnly+tr('. Save a copy without results.'));
         const {source,body} = this;
         const content = blocks.map(b=>serializeBlock(b,this.doc.blocks[b.id],source,body.children[b.id])).join('');
         const result = source.slice(0,body.start+8)+content+source.slice(body.end-9);
@@ -115,7 +116,7 @@ export class Writer {
         const pkg = await OpcPackage.open(this.original);
         try {
             for (const [path,entry] of pkg.entries) {
-                if (path.split('/').some(p=>['__proto__','constructor','prototype'].includes(p))) throw Error('不支持该部件名');
+                if (path.split('/').some(p=>['__proto__','constructor','prototype'].includes(p))) throw Error(tr('Unsupported part name.'));
                 parts[entry.fileName] = await pkg.bytes(path);
             }
         } finally { pkg.close(); }
@@ -126,12 +127,12 @@ export class Writer {
         const codes = (bs:Block[]) => bs.filter(b=>b.kind==='code').map(b=>[b.content,
             b.controls?.map(c=>[c.type,c.start,c.end,c.data]) ?? []]);
         if (!isDeepStrictEqual(codes(blocks),codes(check.blocks)) || check.outputs.length || check.regions.length)
-            throw Error('回读校验失败，未写入文件');
+            throw Error(tr('Verification failed. No file was written.'));
         const verify = await OpcPackage.open(bytes);
         try {
-            if (verify.entries.size !== Object.keys(parts).length) throw Error('部件数量改变');
+            if (verify.entries.size !== Object.keys(parts).length) throw Error(tr('The number of parts changed.'));
             for (const [path,entry] of verify.entries) {
-                if (!(await verify.bytes(path)).equals(parts[entry.fileName])) throw Error('部件校验失败');
+                if (!(await verify.bytes(path)).equals(parts[entry.fileName])) throw Error(tr('Part verification failed.'));
             }
         } finally { verify.close(); }
         return bytes;

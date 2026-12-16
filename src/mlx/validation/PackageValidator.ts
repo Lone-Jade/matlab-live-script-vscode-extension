@@ -1,3 +1,4 @@
+import { tr } from '../../l10n';
 const MiB = 1024 * 1024;
 export const limits = {
     file: 100 * MiB, count: 4096, total: 256 * MiB, xml: 128 * MiB,
@@ -6,7 +7,7 @@ export const limits = {
 
 export function safeName(path: string): string {
     if (!path || /[\\:\x00-\x1f]/.test(path) || path.split('/').some(p => !p || p === '.' || p === '..')) {
-        throw new Error('包内部件路径无效');
+        throw new Error(tr('Invalid package part path.'));
     }
     return path;
 }

@@ -5,3 +5,10 @@ export const locale = (language:string)=>/^zh-(cn|hans)(-|$)/i.test(language)?'z
 export function messages(language:string):typeof en {
     return locale(language)==='zh-cn'?{...en,...zh}:en;
 }
+
+// The extension host and each Webview have separate module instances.
+export let ui = en;
+export function setLanguage(language:string) {
+    ui = messages(language);
+    return ui;
+}

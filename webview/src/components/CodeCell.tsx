@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useLayoutEffect } from 'react';
 import { defaultKeymap, indentWithTab } from '@codemirror/commands';
 import { keymap, highlightActiveLine } from '@codemirror/view';
@@ -72,9 +73,10 @@ export function CodeCell({content,onChange,md=false}:{
         const editor = new EditorView({
             parent:parent.current!,doc:content,
             extensions:[
+                EditorState.phrases.of(t.cm),
                 EditorView.cspNonce.of(document.getElementById('root')!.dataset.nonce!),
                 EditorState.readOnly.of(!editable),EditorView.editable.of(editable),
-                EditorView.contentAttributes.of({tabindex:'0','aria-label':md ? 'Markdown 源码' : 'MATLAB 代码'}),
+                EditorView.contentAttributes.of({tabindex:'0','aria-label':md ? t.mdSource : t.matlabCode}),
                 md ? [markdown(),EditorView.lineWrapping] : [lineNumbers(),matlabIndent,matlab],
                 syntaxHighlighting(colors),bracketMatching(),highlightSelectionMatches(),
                 editable ? [closeBrackets(),indentUnit.of('    '),highlightActiveLine()] : [],

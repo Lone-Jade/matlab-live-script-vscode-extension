@@ -1,3 +1,4 @@
+import { tr } from '../l10n';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
@@ -29,10 +30,10 @@ export function detect(settings:Partial<Environment> = {}):Environment {
     const pythonPath = settings.pythonPath?.trim() || envs.filter(p=>isAbsolute(p) && basename(p)==='matlab-mlx')
         .map(p=>join(p,python)).find(p=>existsSync(p)) || executable(win?'python.exe':'python3');
     if (!pythonPath || !isAbsolute(pythonPath) || !existsSync(pythonPath))
-        throw Error('未找到 Python，请设置 matlabLiveScript.pythonPath 为解释器绝对路径。');
+        throw Error(tr('Python was not found. Set matlabLiveScript.pythonPath to the absolute interpreter path.'));
     const bin = executable(matlab);
     const matlabRoot = settings.matlabRoot?.trim() || (bin ? dirname(dirname(bin)) : '');
     if (matlabRoot && (!isAbsolute(matlabRoot) || !existsSync(join(matlabRoot,'bin',matlab))))
-        throw Error('无法识别 matlabLiveScript.matlabRoot，请选择 MATLAB 安装根目录。');
+        throw Error(tr('Set matlabLiveScript.matlabRoot to the MATLAB installation folder.'));
     return {pythonPath,matlabRoot};
 }

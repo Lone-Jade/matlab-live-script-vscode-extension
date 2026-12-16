@@ -1,3 +1,4 @@
+import { tr } from '../../l10n';
 import type { Block, Control } from '../../../shared/model/Document';
 import { validateControl } from '../../../shared/model/Editing';
 import { child, W, type Element } from './Xml';
@@ -11,7 +12,7 @@ function parseControl(el: Element, original: number, code: string): Control {
     const choice = child(el,'Choice',MC);
     const custom = child(choice,'customXml',W);
     if (custom?.attrs.get('element') !== 'livecontrol' || choice?.children.length !== 1)
-        throw Error('嵌入内容');
+        throw Error(tr('Embedded content'));
     const attrs = properties(custom);
     const {type,data} = JSON.parse(attrs.get('context')!);
     const lines = code.split('\n');
@@ -81,6 +82,6 @@ export function describeBlock(b: Block, el: Element, xml:string) {
         const text = el.children.filter(n=>n.name!=='pPr').map(inline).join('');
         b.markdown = prefix + text.replace(/^(\d+)([.)]) /,'$1\\$2 ').replace(/^- /,'\\- ');
     } catch {
-        b.locked = '包含受保护的原生结构，保留原文';
+        b.locked = tr('Protected native content is preserved.');
     }
 }

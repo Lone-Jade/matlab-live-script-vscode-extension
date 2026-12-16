@@ -1,3 +1,5 @@
+import { bridgeError } from './Errors';
+import { tr } from '../l10n';
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { mkdtempSync } from 'node:fs';
@@ -13,7 +15,9 @@ const flags = ['-I','-B','-u','-X','utf8'];
 export async function diagnose(folder:string, env:Environment) {
     const {stdout} = await promisify(execFile)(env.pythonPath,
         [...flags,join(folder,'environment.py'),env.matlabRoot],{cwd:folder,windowsHide:true,timeout:10000});
-    return JSON.parse(stdout) as {release:string;engine:string;python:string;version:string;root:string};
+    const response = JSON.parse(stdout);
+    if (response.error) throw Error(bridgeError(response.error));
+    return response as {release:string;engine:string;python:string;version:string;root:string};
 }
 
 export interface Transport {
@@ -49,24 +53,24 @@ export class PythonBridge implements Transport {
         child.on('error',fail);
         child.stdin.on('error',fail);
         child.stderr.setEncoding('utf8').on('data',s=>{this.log=(this.log+s).slice(-1500);});
-        child.on('close',()=>fail(Error(this.log || 'Python Bridge 已退出')));
+        child.on('close',()=>fail(Error(this.log || tr('The Python bridge exited.'))));
         createInterface({input:child.stdout,crlfDelay:Infinity}).on('line',line=>{
             try {
                 const message = JSON.parse(line);
                 const task = this.pending.get(message.id);
                 if (!task || message.jsonrpc!=='2.0') return;
                 this.pending.delete(message.id);
-                if (message.error) task.reject(Error(message.error.message));
+                if (message.error) task.reject(Error(bridgeError(message.error)));
                 else task.resolve(message.result);
             } catch {
-                fail(Error('Python Bridge 消息解析失败'));
+                fail(Error(tr('Could not parse the Python bridge response.')));
                 void this.shutdown();
             }
         });
     }
 
     call<T>(method:string,params:object={}):Promise<T> {
-        if (this.error || this.closing) return Promise.reject(this.error ?? Error('会话正在关闭'));
+        if (this.error || this.closing) return Promise.reject(this.error ?? Error(tr('The session is closing.')));
         const id = ++this.sequence;
         return new Promise<T>((resolve,reject)=>{
             this.pending.set(id,{resolve,reject});
@@ -75,7 +79,7 @@ export class PythonBridge implements Transport {
     }
 
     async takeImage(id:string) {
-        if (!validImage(id)) throw Error('Invalid image ID');
+        if (!validImage(id)) throw Error(tr('Invalid image ID.'));
         const file = join(this.cache,id);
         try {
             const info = await lstat(file);
@@ -83,7 +87,7 @@ export class PythonBridge implements Transport {
                 const png = await readFile(file);
                 if (readPng('data:image/png;base64,'+png.toString('base64'))) return png;
             }
-            throw Error('Invalid PNG');
+            throw Error(tr('Invalid PNG.'));
         } finally { await rm(file,{force:true}); }
     }
 

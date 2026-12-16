@@ -9,8 +9,9 @@ function element(parent,tag,text='',className='') {
 }
 window.addEventListener('message',({data})=>{
     main.replaceChildren();
-    if (!data) {
-        element(main,'p','请选择受信任工作区中的本地 Live Script。');
+    const {t} = data;
+    if (!data.state) {
+        element(main,'p',t.selectDoc);
         return;
     }
     const {state:s,title,token} = data;
@@ -24,44 +25,44 @@ window.addEventListener('message',({data})=>{
         element(main,'div',text,'value');
     }
     const row = element(main,'div','','row');
-    const phase = element(row,'strong',s.phase);
+    const phase = element(row,'strong',t[s.phase]);
     phase.dataset.phase = s.phase;
     element(row,'span',s.release ?? '');
     if (s.message) element(main,'p',s.message,'notice');
-    field('Session',title);
-    field('Workspace','Isolated');
-    if (s.directory) field('Current Directory',s.directory);
+    field(t.session,title);
+    field(t.workspace,t.isolated);
+    if (s.directory) field(t.directory,s.directory);
     if (s.phase==='Ready') {
-        button(main,'Change Directory','change');
-        button(main,'Reset to Workspace Root','root');
+        button(main,t.changeDir,'change');
+        button(main,t.rootDir,'root');
         const buttons = element(main,'div','','pair');
-        button(buttons,'Restart MATLAB','restart');
-        button(buttons,'Disconnect','disconnect');
+        button(buttons,t.restart,'restart');
+        button(buttons,t.disconnect,'disconnect');
     } else if (s.phase==='Running' || s.phase==='Starting') {
-        button(main,'Stop','stop',true);
+        button(main,t.stop,'stop',true);
     } else if (s.phase!=='Stopping') {
-        element(main,'p','首次运行代码时将启动独立 MATLAB。');
-        button(main,'Start MATLAB','start',true);
+        element(main,'p',t.onDemand);
+        button(main,t.start,'start',true);
     }
     if (!s.release) return;
     const header = element(main,'div','','row variables');
-    element(header,'h3','Variables · '+s.total);
-    if (s.phase==='Ready') button(header,'↻ Refresh','refresh');
-    if (!s.total) {element(main,'p','暂无变量');return;}
+    element(header,'h3',t.variables+' · '+s.total);
+    if (s.phase==='Ready') button(header,'↻ '+t.refresh,'refresh');
+    if (!s.total) {element(main,'p',t.none);return;}
     const wrap = element(main,'div','','scroll');
     const table = element(wrap,'table');
     const head = element(table,'tr');
-    for (const key of ['Name','Size','Class','Value']) element(head,'th',key);
+    for (const key of [t.name,t.size,t.kind,t.value]) element(head,'th',key);
     for (const v of s.variables) {
         const tr = element(table,'tr');
-        tr.title = v.name+' · '+v.bytes+' bytes';
+        tr.title = v.name+' · '+v.bytes+' '+t.bytes;
         const cell = element(tr,'td');
         const inspect = element(cell,'button',v.name);
-        inspect.title = data.inspect+' · '+v.name;
+        inspect.title = t.inspect+' · '+v.name;
         inspect.disabled = s.phase!=='Ready';
         inspect.onclick = ()=>api.postMessage({action:'inspect',token,name:v.name});
         for (const value of [v.size,v.kind,v.value]) element(tr,'td',value);
     }
-    if (s.total>s.variables.length) element(main,'p','仅显示前 '+s.variables.length+' 个变量');
+    if (s.total>s.variables.length) element(main,'p',t.variableLimit.replace('{0}',s.variables.length));
 });
 api.postMessage({action:'ready'});

@@ -52,7 +52,7 @@ for (const [sample,type,value] of [['SolarPanelEstimator','slider','22'],['RealT
         const b = d.blocks.find(b=>b.controls?.some(c=>c.type===type))!;
         const index = b.controls!.findIndex(c=>c.type===type);
         const blocks = applyEdit(d.blocks,{op:'control',id:b.id,index,value},d.blocks.length);
-        await expect(w.encode(blocks)).rejects.toThrow('另存');
+        await expect(w.encode(blocks)).rejects.toThrow('Save a copy');
         const out = await w.encode(blocks,true);
         const copy = await read(out);
         expect(copy.outputs).toHaveLength(0);
@@ -75,7 +75,7 @@ it('Live Task 只能展示，编辑其他代码时逐字保留任务 XML',async(
     expect(doc.blocks[1].content).toContain('Live Task · Example');
     expect(()=>applyEdit(doc.blocks,{op:'remove',id:1},2)).toThrow();
     const next = applyEdit(doc.blocks,{op:'change',id:0,text:'y=1;'},2);
-    await expect(writer.encode(next)).rejects.toThrow('副本');
+    await expect(writer.encode(next)).rejects.toThrow('copy');
     expect(Buffer.from(unzipSync(await writer.encode(next,true))[key]).toString()).toContain(task);
 });
 

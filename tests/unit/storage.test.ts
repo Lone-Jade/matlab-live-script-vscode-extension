@@ -11,10 +11,10 @@ it('新建排他、原子替换、备份、取消与磁盘冲突',async()=>{
         const a = Buffer.from('original'), b = Buffer.from('edited');
         const previous = {hash:digest(a),backups};
         await writeLocal(path,a);
-        await expect(writeLocal(path,b)).rejects.toThrow('已存在');
-        await expect(writeLocal(path,b,previous,()=>true)).rejects.toThrow('取消');
+        await expect(writeLocal(path,b)).rejects.toThrow('already exists');
+        await expect(writeLocal(path,b,previous,()=>true)).rejects.toThrow('cancelled');
         await writeLocal(path,b,previous);
-        await expect(writeLocal(path,a,previous)).rejects.toThrow('改变');
+        await expect(writeLocal(path,a,previous)).rejects.toThrow('changed');
         expect(await readFile(path)).toEqual(b);
         expect(await readFile(join(backups,(await readdir(backups))[0]))).toEqual(a);
     } finally { await rm(dir,{recursive:true,force:true}); }
