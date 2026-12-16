@@ -2,7 +2,7 @@
 
 在 VS Code 中开发 MATLAB 脚本、阅读和编辑二进制 Live Script，并用真实 MATLAB 会话执行代码。项目由 XIWEI 发起。
 
-**当前版本 v0.5.0**　支持离线阅读、编辑和受限保存，按需启动 MATLAB，运行代码块、原生分节或整个文档。新图形在对应代码块下显示，点击变量名可分页查看矩阵与表格。每份 .mlx 独立维护变量，分屏共享同一会话。普通 .m 文件仍由已有编辑器处理。
+**当前版本 v0.6.0**　支持离线阅读、编辑和受限保存，按需启动 MATLAB，运行代码块、原生分节或整个文档。新图形在对应代码块下显示，点击变量名可分页查看矩阵与表格。每份 .mlx 独立维护变量，分屏共享同一会话。普通 .m 文件仍由已有编辑器处理。
 
 扩展界面跟随 VS Code 显示语言，支持简体中文和英文，其他语言使用英文。通过命令面板的 `Configure Display Language` 切换并重启窗口。用户文档、图题、变量名及 MATLAB 输出保留原文。
 
@@ -10,7 +10,7 @@
 
 从源码构建时，在项目根目录用 Node.js 24 和 npm 依次运行 `npm ci` 和 `npm run package`。安装包不纳入 Git。已有安装包可跳过构建。
 
-在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.5.0.vsix`。安装后打开本地 .mlx 文件。离线阅读和编辑无需 Python、MATLAB 或 MathWorks 官方扩展。
+在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.6.0.vsix`。安装后打开本地 .mlx 文件。离线阅读和编辑无需 Python、MATLAB 或 MathWorks 官方扩展。
 
 如果首次冷启动时 VS Code 已经显示二进制文本提示，等窗口加载后关闭并重开文件，或在标签页右键选择“重新打开方式” → “MATLAB Live Script Editor”。更多操作见 [编辑器使用说明](resources/README.md)。
 
@@ -18,7 +18,11 @@
 
 ## MATLAB Runtime
 
-点击状态栏的 MATLAB 打开运行时面板。浏览文件、查看侧栏和编辑参数均不会启动 MATLAB。首次执行或点击“启动 MATLAB”（Start MATLAB） 才启动独立 Python 和 MATLAB 进程。关闭最后一个文档标签将释放会话。工作目录初始为所属工作区根目录，之后保留 cd 的结果。具体环境配置和快捷键见 [运行指南](resources/README.md)。
+点击状态栏的 MATLAB 打开运行时面板。浏览文件、查看侧栏和开启控件自动运行均不会启动 MATLAB。首次执行或点击“启动 MATLAB”（Start MATLAB） 才启动独立 Python 和 MATLAB 进程。关闭最后一个文档标签将释放会话。工作目录初始为所属工作区根目录，之后保留 cd 的结果。具体环境配置和快捷键见 [运行指南](resources/README.md)。
+
+## 交互控件
+
+在代码块下通过“+ 控件”添加参数或运行按钮。每次打开文档，“控件自动运行”默认关闭。检查代码后再开启，调节参数即可按配置执行并更新图形。运行按钮可独立点击。隐藏代码后仍能调参和查看输出。详见[使用说明](resources/README.md#交互控件)。
 
 ## 调试与验证
 
@@ -29,6 +33,7 @@
 | `npm run build` | 生成扩展、Webview 和第三方组件声明 |
 | `npm run typecheck`、`npm test` | 检查类型，运行自建样本及本机可用的 MATLAB 示例测试 |
 | `npm run test:integration` | 独立 VS Code 开发宿主中测试默认打开、分屏、重开及 .m 关联 |
+| `npm run test:controls -- --zh-cn`、`npm run test:controls -- --dark` | 在独立中文浅色和英文深色窗口中检查参数、执行、绘图和保存，需本地 Engine |
 | `npm run test:ui` | 在隔离的 Windows VS Code 开发窗口检查浅色界面并保存截图 |
 | `node tests/e2e/reader.mjs --dark` | 构建完成后检查深色界面，结果保存在 test-results |
 | `npm run test:runtime` | 真实 Engine 和 VS Code 浅色主题验收，深色使用 `node tests/e2e/runtime.mjs --dark` |
@@ -60,6 +65,8 @@
 | 界面语言与回退规则 | [13 国际化计划](docs/13-多语言与国际化设计.md) |
 | 运行绘图与数据页验收 | [14 v0.4 验收报告](docs/14-v0.4验收报告.md) |
 | 简中和英文测试 | [15 v0.5 验收报告](docs/15-v0.5验收报告.md) |
+| 控件调度与原生保存 | [16 控件执行设计](docs/16-控件执行设计.md) |
+| 控件联动和往返验证 | [17 v0.6 验收报告](docs/17-v0.6验收报告.md) |
 
 ## 目录导览
 

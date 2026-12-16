@@ -75,11 +75,13 @@ try {
     const readOnlyCopy = frame.locator('.guard').filter({hasText:t.saveCopy});
     assert.match(await readOnlyCopy.innerText(),locale==='zh-cn'?/原文件包含/:/original contains/);
     await capture('reader');
-    await cells.first().locator('[aria-expanded]').click();
+    await cells.first().getByRole('button',{name:/^MATLAB\s*01$/}).click();
     assert.equal(await frame.locator('.cm-editor').count(), 2);
     await frame.getByText(t.expandAll).click();
     await frame.getByText(t.hideCode).click();
     assert.equal(await cells.count(), 0);
+    assert.ok(await frame.locator('.compact-controls .control').count()>0);
+    assert.equal(await frame.locator('.gear,.detach').count(),0);
     const image = frame.locator('figure img');
     await image.waitFor();
     await image.evaluate(img => img.decode());
