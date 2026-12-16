@@ -150,3 +150,5 @@ mjx-container[display="true"] { display: block; text-align: center; margin: 14px
 .live pre { max-height:350px; white-space:pre-wrap; overflow-wrap:anywhere; }
 .live .result-label span { font-family:var(--mono); font-weight:400; }
 @media(max-width:420px) { .bar .copy { margin-left:0; } }
+.live figcaption { flex-wrap: wrap; gap: 2px; }
+.live figcaption button { font: 12px var(--vscode-font-family); }

@@ -26,3 +26,6 @@ th,td { text-align:left; padding:6px 8px 6px 0; white-space:nowrap; }
 th { font: 12px var(--vscode-font-family); color:var(--vscode-descriptionForeground); }
 td { border-top:1px solid var(--vscode-panel-border); }
 td:first-child { color:var(--vscode-textLink-foreground); }
+td button { font:inherit; color:inherit; background:none; border:none; padding:0; margin:0; text-align:left; }
+td button:hover { background:none; text-decoration:underline; }
+td button:disabled { cursor:default; opacity:.6; }

@@ -1,3 +1,5 @@
+import { messages } from '../../shared/i18n';
+import type { Snapshot } from '../../shared/protocol/Runtime';
 import { applyEdit, type Edit } from '../../shared/model/Editing';
 import { busy, type RuntimeRequest, type RuntimeState, type Scope, type CellResult } from '../../shared/protocol/Runtime';
 import { Controls } from './components/Controls';
@@ -15,6 +17,7 @@ declare function acquireVsCodeApi(): {
     setState(state: State): void;
     postMessage(message: Request|RuntimeRequest): void;
 };
+const t = messages(document.documentElement.lang);
 const api = acquireVsCodeApi();
 const state = api.getState() ?? { hidden: false, folded: [], scroll: 0 };
 function save(change: Partial<State>) {
@@ -95,13 +98,56 @@ function TextBlock({ block }: { block: Block }) {
 }
 
 type DocumentMessage = Extract<Response,{type:'document'}>;
-function Result({result:r}:{result:CellResult}) {
+function Plot({plot,open}:{plot:Snapshot;open:boolean}) {
+    const {id,label} = plot;
+    const ref = useRef<HTMLElement>(null);
+    const [uri,setUri] = useState('');
+    const [failed,setFailed] = useState(false);
+    const [zoom,setZoom] = useState(100);
+    const request = (action:'load'|'show'|'save')=>api.postMessage({type:'plot',action,id});
+    useEffect(()=>{
+        const receive = ({data}:MessageEvent<Response>)=>{
+            if (data.type==='plot' && data.id===id) setUri(data.uri);
+        };
+        window.addEventListener('message',receive);
+        const observer = new IntersectionObserver(entries=>{
+            if (entries.some(e=>e.isIntersecting)) {
+                observer.disconnect();
+                request('load');
+            }
+        },{rootMargin:'500px'});
+        observer.observe(ref.current!);
+        return ()=>{observer.disconnect();window.removeEventListener('message',receive);};
+    },[id]);
+    const caption = t.figure+' '+label;
+    return <figure ref={ref}>
+        <figcaption>
+            <span>{caption}</span>
+            <button disabled={!open} title={open?t.current:t.closed} onClick={()=>request('show')}>{t.show}</button>
+            <button onClick={()=>request('save')}>{t.save}</button>
+            <button aria-label={t.minus} disabled={zoom<=50} onClick={()=>setZoom(zoom-25)}><Icon name="minus"/></button>
+            <button title={t.reset} onClick={()=>setZoom(100)}>{zoom}%</button>
+            <button aria-label={t.plus} disabled={zoom>=300} onClick={()=>setZoom(zoom+25)}><Icon name="plus"/></button>
+        </figcaption>
+        <div className="image">
+            {failed ? t.invalid : uri ?
+                <div style={{width:'min('+zoom+'%, '+7.2*zoom+'px)'}}>
+                    <img src={uri} alt={caption} onError={()=>setFailed(true)}/>
+                </div> : t.loading}
+        </div>
+    </figure>;
+}
+
+function Result({result:r,runtime}:{result:CellResult;runtime:RuntimeState}) {
     const label = {running:'运行中',failed:'运行失败',success:'运行完成',cancelled:'已取消'}[r.status];
     return <section className={'results live '+r.status+(r.stale?' stale':'')}>
         <div className="result-label"><Icon name="output"/>{label}
             {r.status!=='running' && <span>{(r.elapsed/1000).toFixed(3)} s</span>}
             {r.stale && <span>已过期</span>}
         </div>
+        {r.issues?.map(issue=><p key={issue} className="warning">{t[issue]}</p>)}
+        {r.figures?.map(plot=><Plot key={plot.id} plot={plot}
+            open={runtime.phase==='Ready' && !!runtime.openFigures?.includes(plot.key)}/>)}
         {r.stdout && <pre>{r.stdout}</pre>}
         {r.stderr && <pre className="warning">{r.stderr}</pre>}
         {r.error && !r.stderr.includes(r.error) && <pre role="alert">{r.error}</pre>}
@@ -243,7 +289,7 @@ function Reader({view,revision,copied,refresh,send,runtime}:DocumentMessage & {
                         </> : <TextBlock block={block}/>}
                         {block.locked && !block.content.startsWith('Live Task') && <small className="hint">{block.locked}</small>}
                     </article>}
-                    {runtime?.results[id] && <Result result={runtime.results[id]}/>}
+                    {runtime?.results[id] && <Result result={runtime.results[id]} runtime={runtime}/>}
                     <Outputs ids={block.outputIds} {...{view,revision}}/>
                 </React.Fragment>;
             })}

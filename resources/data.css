@@ -1,0 +1,32 @@
+body { padding:0; color:var(--vscode-foreground); }
+main { padding:16px; box-sizing:border-box; height:100vh; display:flex; flex-direction:column; gap:10px; }
+header,.tools,nav,nav div { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+header strong { font:600 19px var(--vscode-editor-font-family); overflow-wrap:anywhere; }
+header small { margin-left:auto; padding:3px 7px; color:var(--vscode-badge-foreground); background:var(--vscode-badge-background); border-radius:3px; }
+.source,span,footer,th small { color:var(--vscode-descriptionForeground); }
+.source { margin-top:-5px; overflow-wrap:anywhere; }
+.status { color:var(--vscode-editorWarning-foreground); }
+.status:empty,nav:empty { display:none; }
+button,input { font:inherit; border:1px solid var(--vscode-contrastBorder,transparent); border-radius:3px; padding:4px 9px; }
+button { color:var(--vscode-button-secondaryForeground); background:var(--vscode-button-secondaryBackground); cursor:pointer; }
+button:hover { background:var(--vscode-button-secondaryHoverBackground); }
+.tools button:first-child { color:var(--vscode-button-foreground); background:var(--vscode-button-background); }
+button:disabled,nav[inert] { opacity:.55; cursor:default; }
+input { background:var(--vscode-input-background); color:var(--vscode-input-foreground); width:6ch; }
+nav { font-size:12px; gap:10px; }
+nav div { gap:4px; white-space:nowrap; }
+nav div button { padding:1px 7px; font-size:16px; }
+:focus-visible { outline:1px solid var(--vscode-focusBorder); }
+.grid { overflow:auto; min-height:100px; border:1px solid var(--vscode-panel-border); }
+table { border-spacing:0; width:100%; font:13px var(--vscode-editor-font-family); user-select:none; }
+th,td { text-align:right; white-space:pre; padding:6px 12px; border-right:1px solid var(--vscode-panel-border); border-bottom:1px solid var(--vscode-panel-border); }
+td { cursor:cell; max-width:45ch; text-overflow:ellipsis; overflow:hidden; }
+th { position:sticky; background:var(--vscode-editorWidget-background); font-weight:500; }
+th:first-child { left:0; }
+thead th { top:0; z-index:1; }
+thead th:first-child { z-index:2; }
+th small { display:block; margin-top:3px; }
+tbody tr:hover { background:var(--vscode-list-hoverBackground); }
+.selected { color:var(--vscode-list-activeSelectionForeground); background:var(--vscode-list-activeSelectionBackground); }
+p { padding:0 12px; }
+footer { font-size:12px; }

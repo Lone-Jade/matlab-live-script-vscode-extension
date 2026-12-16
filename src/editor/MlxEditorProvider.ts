@@ -1,3 +1,4 @@
+import { locale, messages } from '../../shared/i18n';
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
 import { TypeScriptMlxCodec } from '../mlx/codec/TypeScriptMlxCodec';
@@ -50,7 +51,7 @@ class MlxDocument implements vscode.CustomDocument {
         const view = { ...toView(this.snapshot), blocks:this.blocks, readOnly:this.snapshot.readOnly,
             copyOnly:this.writer?.copyOnly };
         this.message = { type:'document',view,revision:++this.revision,nextId:this.nextId,origin,ack };
-        this.runtime?.edited(this.revision,reload);
+        this.runtime?.edited(this.revision,reload,this.blocks);
         this.updates.fire(this.message);
     }
 
@@ -131,7 +132,23 @@ class MlxDocument implements vscode.CustomDocument {
         if (runtimeRequest(input)) {
             const runtime = this.runtime;
             if (!runtime || !vscode.workspace.isTrusted) return notice('请在受信任的本地工作区运行');
-            if (input.type==='showRuntime') {
+            if (input.type==='plot') {
+                const t = messages(vscode.env.language);
+                const bytes = runtime.image(input.id);
+                if (!bytes) return notice(t.invalid);
+                if (input.action==='load') send({type:'plot',id:input.id,uri:'data:image/png;base64,'+bytes.toString('base64')});
+                else if (input.action==='show') {
+                    if (!await runtime.show(input.id)) notice(t.closed);
+                } else {
+                    try {
+                        const target = await vscode.window.showSaveDialog({filters:{PNG:['png']},saveLabel:t.save,
+                            defaultUri:vscode.Uri.joinPath(this.uri,'..','Figure.png')});
+                        if (!target) return;
+                        if (target.scheme!=='file' || !/\.png$/i.test(target.fsPath)) return notice(t.saveError);
+                        await vscode.workspace.fs.writeFile(target,bytes);
+                    } catch { notice(t.saveError); }
+                }
+            } else if (input.type==='showRuntime') {
                 await vscode.commands.executeCommand('matlabLiveScript.runtime.focus');
             } else if (input.type==='stop') await runtime.stop();
             else if (input.type==='run') {
@@ -224,7 +241,7 @@ export class MlxEditorProvider implements vscode.CustomEditorProvider<MlxDocumen
         const messages = web.onDidReceiveMessage(input => doc.receive(input, send, panelId));
         const focus = panel.onDidChangeViewState(()=>this.manager?.render());
         panel.onDidDispose(() => { changes.dispose(); messages.dispose(); focus.dispose(); });
-        web.html = `<!doctype html><html lang="zh-CN"><head>
+        web.html = `<!doctype html><html lang="${locale(vscode.env.language)}"><head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src ${web.cspSource} 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">

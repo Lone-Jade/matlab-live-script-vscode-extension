@@ -7,6 +7,7 @@ export type Request =
     | { type: 'edit'; revision:number; edit:Edit; sequence:number; parent?:number }
     | { type: 'image' | 'copy'; id: number; revision: number };
 export type Response =
+    | { type:'plot'; id:string; uri:string }
     | { type:'runtime'; state:RuntimeState }
     | { type: 'document'; view: ReaderView; revision: number; nextId:number; ack?:number; origin?:string }
     | { type: 'image'; id: number; uri: string; revision: number }

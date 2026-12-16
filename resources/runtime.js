@@ -55,7 +55,12 @@ window.addEventListener('message',({data})=>{
     for (const v of s.variables) {
         const tr = element(table,'tr');
         tr.title = v.name+' · '+v.bytes+' bytes';
-        for (const value of [v.name,v.size,v.kind,v.value]) element(tr,'td',value);
+        const cell = element(tr,'td');
+        const inspect = element(cell,'button',v.name);
+        inspect.title = data.inspect+' · '+v.name;
+        inspect.disabled = s.phase!=='Ready';
+        inspect.onclick = ()=>api.postMessage({action:'inspect',token,name:v.name});
+        for (const value of [v.size,v.kind,v.value]) element(tr,'td',value);
     }
     if (s.total>s.variables.length) element(main,'p','仅显示前 '+s.variables.length+' 个变量');
 });

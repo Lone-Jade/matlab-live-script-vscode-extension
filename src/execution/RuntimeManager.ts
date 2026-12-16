@@ -1,3 +1,5 @@
+import { DataViewer } from './DataViewer';
+import { messages } from '../../shared/i18n';
 import * as vscode from 'vscode';
 import { basename, dirname, join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -13,6 +15,8 @@ interface Entry {
 }
 
 export class RuntimeManager {
+    private viewers = new Set<DataViewer>();
+    private resources:vscode.Uri;
     private entries = new Map<string,Entry>();
     private closing = new Set<Promise<void>>();
     private status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right,85);
@@ -22,6 +26,7 @@ export class RuntimeManager {
     private timer?:NodeJS.Timeout;
 
     constructor(context:vscode.ExtensionContext) {
+        this.resources = vscode.Uri.joinPath(context.extensionUri,'resources');
         this.folder = join(context.extensionPath,'python','bridge');
         this.status.name = 'MATLAB Runtime';
         this.status.command = 'matlabLiveScript.runtime.focus';
@@ -69,8 +74,12 @@ export class RuntimeManager {
         const root = vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath ?? dirname(uri.fsPath);
         const runtime = new Runtime(root,exit=>{
             const env = this.environment();
-            return {bridge:new PythonBridge(this.folder,env,exit),root:env.matlabRoot};
-        },state=>{ notify(state); this.render(); });
+            return {bridge:new PythonBridge(this.folder,env,exit,vscode.workspace.getConfiguration('matlabLiveScript',uri).get<number>('figureDpi')),root:env.matlabRoot};
+        },state=>{
+            notify(state);
+            for (const viewer of this.viewers) if (viewer.runtime===runtime) viewer.update();
+            this.render();
+        });
         this.entries.set(uri.toString(),{uri,runtime,token:randomUUID()});
         this.render();
         return runtime;
@@ -89,6 +98,10 @@ export class RuntimeManager {
         const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
         if (input instanceof vscode.TabInputCustom && input.viewType==='matlabLiveScript.reader')
             return this.entries.get(input.uri.toString());
+        if (input instanceof vscode.TabInputWebview) {
+            for (const viewer of this.viewers) if (viewer.live && viewer.active)
+                return [...this.entries.values()].find(entry=>entry.runtime===viewer.runtime);
+        }
     }
 
     render() {
@@ -114,10 +127,10 @@ export class RuntimeManager {
         update();
         if (state.phase==='Running'||state.phase==='Starting') this.stop.show();
         if (state.since) this.timer = setInterval(update,500);
-        void this.sidebar?.webview.postMessage({state,title,token});
+        void this.sidebar?.webview.postMessage({state,title,token,inspect:messages(vscode.env.language).inspect});
     }
 
-    private async action(msg:{action:string;token?:string}) {
+    private async action(msg:{action:string;token?:string;name?:string}) {
         if (msg?.action==='ready') return this.render();
         const entry = this.active();
         if (!entry || entry.token!==msg?.token || !vscode.workspace.isTrusted) return;
@@ -125,6 +138,17 @@ export class RuntimeManager {
         if (msg.action==='stop') return r.stop();
         if (busy(r.state.phase)) return;
         switch(msg.action) {
+            case 'inspect': {
+                const name = msg.name;
+                if (!name || r.state.phase!=='Ready' || !r.state.variables.some(v=>v.name===name)) return;
+                for (const viewer of this.viewers)
+                    if (viewer.live && viewer.runtime===r && viewer.name===name) return viewer.reveal();
+                const viewer = new DataViewer(this.resources,r,name,basename(entry.uri.fsPath),
+                    ()=>this.viewers.delete(viewer),()=>this.render(),
+                    vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputCustom);
+                this.viewers.add(viewer);
+                break;
+            }
             case 'start': return r.start();
             case 'refresh': return r.refresh();
             case 'root': return r.refresh(r.root);
@@ -145,6 +169,7 @@ export class RuntimeManager {
     }
 
     async shutdown() {
+        for (const viewer of this.viewers) viewer.dispose();
         for (const {uri,runtime} of this.entries.values()) this.close(uri,runtime);
         if (this.timer) clearInterval(this.timer);
         await Promise.all(this.closing);
