@@ -1,3 +1,4 @@
+import { Runtime } from '../../src/execution/Runtime';
 import { blankPackage } from '../../src/mlx/package/Blank';
 import { expect, it, vi } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
@@ -88,4 +89,61 @@ it('宿主处理撤销、重做、冲突、热退出恢复和还原',async()=>{
     await restored.revert();
     expect(content()).toBe('');
     provider.dispose();
+});
+
+it('shares the control switch, groups a drag and rejects stale or untrusted control actions',async()=>{
+    vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
+    const uri={scheme:'file'} as vscode.Uri;
+    const calls:string[]=[];
+    const bridge={call:vi.fn(async(method:string,params:any)=>{
+        if (method==='execute') {
+            calls.push(params.source);
+            return {status:'success',stdout:'',stderr:''};
+        }
+        if (method==='getWorkspace') return {variables:[],total:0};
+        return {};
+    }),shutdown:vi.fn(async()=>{})};
+    const launch=vi.fn(()=>({bridge:bridge as any,root:''}));
+    const manager={open:(_:unknown,notify:any)=>new Runtime('',launch,notify),close:vi.fn()};
+    const provider=new MlxEditorProvider(uri,'',manager as any);
+    const change=vi.fn();
+    provider.onDidChangeCustomDocument(change);
+    const doc=provider.openCustomDocument(uri);
+    mocks.read.mockResolvedValue(blankPackage());
+    const panel=vi.fn(),other=vi.fn();
+    doc.onChange(panel);doc.onChange(other);
+    const api=await import('vscode');
+    const workspace=api.workspace as {isTrusted:boolean};
+    try {
+        await doc.receive({type:'ready'},panel);
+        const message=()=>panel.mock.calls.filter(([m])=>m.type==='document').at(-1)![0];
+        const send=(payload:object)=>doc.receive({...payload,revision:message().revision},panel,'left');
+        let sequence=0;
+        const edit=(edit:object)=>send({type:'edit',sequence:++sequence,edit});
+        await edit({op:'attach',id:0,name:'A',control:{type:'slider',data:{text:'A',minimum:0,maximum:100,step:1,value:1}}});
+        await edit({op:'attach',id:0,name:'',control:{type:'button',data:{text:'Plot'}}});
+        await send({type:'autoRun',enabled:true});
+        expect(other).toHaveBeenCalledWith(expect.objectContaining({type:'runtime',state:expect.objectContaining({autoRun:true})}));
+        await send({type:'policy',id:0,index:0,policy:{scope:'section',trigger:'debounced'}});
+        expect(launch).not.toHaveBeenCalled();
+        for(let i=2;i<=51;i++) await edit({op:'control',id:0,index:0,value:String(i),gesture:7});
+        expect(change).toHaveBeenCalledTimes(3);
+        await vi.advanceTimersByTimeAsync(351);
+        expect(calls).toEqual(['A = 51;\n ']);
+        const drag=change.mock.calls[2][0];
+        drag.undo();
+        expect(message().view.blocks[0].content).toBe('A = 1;\n ');
+        drag.redo();
+        expect(message().view.blocks[0].content).toBe('A = 51;\n ');
+        await edit({op:'control',id:0,index:0,value:'51'});
+        await vi.advanceTimersByTimeAsync(500);
+        await send({type:'autoRun',enabled:false});
+        await doc.receive({type:'button',id:0,index:1,revision:1},other,'right');
+        workspace.isTrusted=false;
+        await send({type:'button',id:0,index:1});
+        workspace.isTrusted=true;
+        expect(calls).toHaveLength(1);
+        await send({type:'button',id:0,index:1,source:'forged()'});
+        expect(calls).toEqual(['A = 51;\n ','A = 51;\n ']);
+    } finally { workspace.isTrusted=true;doc.dispose();provider.dispose();vi.useRealTimers(); }
 });

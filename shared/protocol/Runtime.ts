@@ -1,3 +1,5 @@
+import type { ControlPolicy } from '../model/ControlPolicy';
+export type ExecutionOrigin='manual'|'button'|'control';
 export type Phase = 'Not Started'|'Starting'|'Ready'|'Running'|'Stopping'|'Disconnected'|'Error';
 export type Scope = 'cell'|'section'|'all';
 export interface Variable {
@@ -8,6 +10,7 @@ export const validImage = (id:unknown):id is string=>
     typeof id==='string' && /^[a-f0-9]{32}-\d+\.png$/.test(id);
 export interface CellResult {
     figures?:Snapshot[];
+    unchangedFigures?:string[];
     issues?:('export'|'ui'|'limit')[];
     openFigures?:string[];
     status:'success'|'failed'|'cancelled'|'running';
@@ -16,6 +19,10 @@ export interface CellResult {
 }
 export interface RuntimeState {
     phase:Phase;
+    autoRun?:boolean;
+    pendingControl?:boolean;
+    origin?:ExecutionOrigin;
+    policies?:Record<string,ControlPolicy>;
     openFigures?:string[];
     release?:string;
     directory?:string;
@@ -28,6 +35,9 @@ export interface RuntimeState {
 }
 export const busy = (phase:Phase)=>phase==='Starting'||phase==='Running'||phase==='Stopping';
 export type RuntimeRequest =
+    | {type:'autoRun';enabled:boolean;revision:number}
+    | {type:'button';id:number;index:number;revision:number}
+    | {type:'policy';id:number;index:number;revision:number;policy:ControlPolicy}
     | {type:'run';scope:Scope;id:number;revision:number}
     | {type:'plot';action:'load'|'save'|'show';id:string}
     | {type:'stop'|'showRuntime'};
@@ -35,6 +45,9 @@ export type RuntimeRequest =
 export function runtimeRequest(input:unknown):input is RuntimeRequest {
     if (!input || typeof input!=='object') return false;
     const {type,id,revision,scope,action} = input as Record<string,unknown>;
+    if (type==='autoRun') return Number.isSafeInteger(revision) && typeof (input as {enabled:unknown}).enabled==='boolean';
+    if (type==='button'||type==='policy') return Number.isSafeInteger(id) && Number.isSafeInteger(revision)
+        && Number.isSafeInteger((input as {index:unknown}).index);
     if (type==='plot') return validImage(id) && (action==='load'||action==='save'||action==='show');
     return type==='stop'||type==='showRuntime'||(type==='run' && Number.isSafeInteger(id) &&
         Number.isSafeInteger(revision) && (scope==='all'||scope==='section'||scope==='cell'));

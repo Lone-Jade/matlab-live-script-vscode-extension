@@ -127,7 +127,7 @@ export class RuntimeManager {
             this.status.show();
         };
         update();
-        if (state.phase==='Running'||state.phase==='Starting') this.stop.show();
+        if (state.pendingControl||state.phase==='Running'||state.phase==='Starting') this.stop.show();
         if (state.since) this.timer = setInterval(update,500);
         void this.sidebar?.webview.postMessage({state,title,token,t:this.t});
     }

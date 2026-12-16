@@ -1,3 +1,7 @@
+import { ControlScheduler } from './ControlScheduler';
+import type { ExecutionOrigin } from '../../shared/protocol/Runtime';
+import { keyOf, type ControlPolicy } from '../../shared/model/ControlPolicy';
+import { ui } from '../../shared/i18n';
 import { tr } from '../l10n';
 import { position, type Preview } from '../../shared/protocol/Data';
 import { randomUUID } from 'node:crypto';
@@ -19,6 +23,7 @@ export function plan(blocks:Block[], scope:Scope, id:number) {
     }
     if (selected.some(b=>b.kind==='unknown' || (b.kind==='code' && (b.locked || /^\s*function\b/m.test(b.content)))))
         throw Error(tr('The selection includes a task, an unknown object or a local function. Run individual code blocks or open the file in MATLAB.'));
+    if (selected.some(b=>b.controls?.some(c=>c.invalid))) throw Error(ui.invalidControl);
     const cells = selected.filter(b=>b.kind==='code' && b.content.trim());
     if (!cells.length) throw Error(tr('No runnable code.'));
     const ordinals = new Map(blocks.filter(b=>b.kind==='code').map((b,i)=>[b.id,i+1]));
@@ -39,6 +44,36 @@ export class Runtime {
     private stopRequested = false;
     private executionId?:string;
     private refreshing = false;
+    private readonly scheduler = new ControlScheduler(
+        ()=>!busy(this.state.phase) && !this.refreshing && !this.shuttingDown,
+        pendingControl=>this.update({pendingControl})
+    );
+
+    setAutomatic(autoRun:boolean) {
+        if (!autoRun) {
+            this.scheduler.cancel();
+            if (this.state.origin==='control') this.stopRequested=true;
+        }
+        this.update({autoRun});
+    }
+
+    policies(policies:Record<string,ControlPolicy>) {
+        this.scheduler.cancel();
+        this.update({policies});
+    }
+
+    schedule(resolve:()=>ReturnType<typeof plan>|undefined,debounce:boolean) {
+        if (!this.state.autoRun || this.shuttingDown || this.state.phase==='Stopping'
+            || (busy(this.state.phase) && this.state.origin!=='control')) return;
+        const version=this.revision;
+        this.scheduler.submit(()=>{
+            if (version!==this.revision || !this.state.autoRun) return;
+            try {
+                const cells=resolve();
+                if (cells?.length) void this.start(cells,'control');
+            } catch(e) { this.update({message:reason(e)}); }
+        },debounce);
+    }
     private shuttingDown?:Promise<void>;
 
     constructor(readonly root:string,private launch:Launch,private notify:(s:RuntimeState)=>void) {}
@@ -54,8 +89,19 @@ export class Runtime {
         return results;
     }
     edited(revision:number,reload=false,blocks?:Block[]) {
+        this.scheduler.cancel();
         this.revision = revision;
+        if (reload) {
+            this.policies({});
+            this.setAutomatic(false);
+        }
         if (reload) this.images.clear();
+        else if (blocks && this.state.policies) {
+            const keys=new Set(blocks.flatMap(b=>b.controls?.map((_,i)=>keyOf(b.id,i))??[]));
+            const entries=Object.entries(this.state.policies);
+            if (entries.some(([key])=>!keys.has(key)))
+                this.policies(Object.fromEntries(entries.filter(([key])=>keys.has(key))));
+        }
         if (!Object.keys(this.state.results).length) return;
         const results:RuntimeState['results'] = reload?{}:this.invalidate();
         if (blocks) {
@@ -110,16 +156,19 @@ export class Runtime {
     }
 
     private fail(e:unknown) {
+        this.scheduler.cancel();
         const old = this.bridge;
         this.bridge = undefined;
         this.generation++;
         this.executionId = undefined;
-        this.update({...initial(),phase:'Error',message:reason(e),results:this.invalidate()});
+        this.update({...initial(),policies:this.state.policies,phase:'Error',message:reason(e),results:this.invalidate()});
         void old?.shutdown();
     }
 
-    async start(cells:ReturnType<typeof plan>=[]) {
+    async start(cells:ReturnType<typeof plan>=[],origin:ExecutionOrigin='manual') {
         if (busy(this.state.phase) || this.refreshing || this.shuttingDown) return;
+        this.scheduler.cancel();
+        this.update({origin});
         const version = this.revision;
         const generation = this.generation;
         this.stopRequested = false;
@@ -138,31 +187,49 @@ export class Runtime {
                 if (this.stopRequested || version!==this.revision) break;
                 const since = Date.now();
                 this.executionId = randomUUID();
-                for (const f of this.state.results[cell.id]?.figures??[]) this.images.delete(f.id);
+                const prior=this.state.results[cell.id];
                 const running:CellResult = {status:'running',stdout:'',stderr:'',elapsed:0};
                 this.update({phase:'Running',since,current:cell.ordinal,results:{...this.state.results,[cell.id]:running}});
-                const raw = await bridge.call<CellResult>('execute',{executionId:this.executionId,source:cell.source});
-                const {openFigures,...result} = await this.collect(bridge,raw,cell.id);
+                let raw:CellResult;
+                try {
+                    raw=await bridge.call<CellResult>('execute',{executionId:this.executionId,source:cell.source});
+                } catch(e) {
+                    for (const f of prior?.figures??[]) this.images.delete(f.id);
+                    throw e;
+                }
+                // A repeat click may produce the same pixels. Only reuse a verified
+                // snapshot of this very block, never a different block's open figure.
+                const {unchangedFigures,...output}=raw;
+                const reused=(prior?.figures??[]).filter(f=>!prior.stale && prior.status==='success' &&
+                    raw.status==='success' && generation===this.generation && version===this.revision && unchangedFigures?.includes(f.id));
+                for (const f of prior?.figures??[]) if (!reused.includes(f)) this.images.delete(f.id);
+                const {openFigures,...result} = await this.collect(bridge,output,cell.id);
+                if (reused.length) result.figures.push(...reused);
                 if (generation!==this.generation) return;
                 this.executionId = undefined;
                 if (this.state.results[cell.id]) {
                     const done = {...result,elapsed:Date.now()-since,stale:version!==this.revision};
                     this.update({openFigures,results:{...this.state.results,[cell.id]:done}});
                 }
-                if (result.status!=='success') break;
+                if (result.status!=='success') {
+                    this.scheduler.cancel();
+                    break;
+                }
             }
             await this.sync(bridge);
             if (generation!==this.generation) return;
-            this.update({phase:'Ready',current:undefined,since:undefined,
+            this.update({phase:'Ready',origin:undefined,current:undefined,since:undefined,
                 message:version!==this.revision && cells.length?tr('The document changed. Results are stale and remaining blocks were skipped.'):this.state.message});
+            this.scheduler.drain();
         } catch(e) {
             if (generation===this.generation) this.fail(e);
         }
     }
 
     async stop() {
+        this.scheduler.cancel();
         const bridge = this.bridge;
-        if (!bridge || !busy(this.state.phase) || this.stopRequested) return;
+        if (!bridge || !busy(this.state.phase) || this.state.phase==='Stopping') return;
         this.stopRequested = true;
         const executionId = this.executionId;
         this.update({phase:'Stopping'});
@@ -197,10 +264,12 @@ export class Runtime {
             await this.sync(bridge);
         } catch(e) {
             if (bridge===this.bridge) this.update({message:reason(e)});
-        } finally { this.refreshing = false; }
+        } finally { this.refreshing = false; this.scheduler.drain(); }
     }
 
     async close() {
+        this.scheduler.cancel();
+        if (this.state.autoRun) this.setAutomatic(false);
         if (this.shuttingDown) return this.shuttingDown;
         const old = this.bridge;
         if (!old) return;
@@ -211,6 +280,6 @@ export class Runtime {
         this.shuttingDown = old.shutdown();
         await this.shuttingDown;
         this.shuttingDown = undefined;
-        this.update({...initial(),phase:'Disconnected',results:this.invalidate()});
+        this.update({...initial(),policies:this.state.policies,phase:'Disconnected',results:this.invalidate()});
     }
 }

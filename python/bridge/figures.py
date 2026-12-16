@@ -43,6 +43,7 @@ class Figures:
         rows = self.query("capture", token)
         current = {}
         snapshots = []
+        unchanged = []
         warnings = set()
         total = 0
         for row in rows:
@@ -61,9 +62,12 @@ class Figures:
                     warnings.add("limit")
                     continue
                 digest = image_digest(path.read_bytes())
-                current[key] = digest
-                if key in self.before and self.previous.get(key) == digest:
+                previous = self.previous.get(key)
+                if key in self.before and previous and previous[0] == digest:
+                    current[key] = previous
+                    unchanged.append(previous[1])
                     continue
+                current[key] = (digest, path.name)
                 total += size
                 snapshots.append(dict(key=key, label=row["label"], id=path.name))
                 keep = True
@@ -73,7 +77,8 @@ class Figures:
                 if not keep:
                     path.unlink(missing_ok=True)
         self.previous = current
-        return dict(figures=snapshots, openFigures=[f["key"] for f in rows], issues=sorted(warnings))
+        return dict(figures=snapshots, unchangedFigures=unchanged,
+                    openFigures=[f["key"] for f in rows], issues=sorted(warnings))
 
     def show(self, key):
         if key not in self.previous:

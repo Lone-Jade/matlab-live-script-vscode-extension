@@ -1,3 +1,6 @@
+import { keyOf, nativePolicy, validPolicy, type ControlPolicy } from '../../shared/model/ControlPolicy';
+import { literal, type Edit } from '../../shared/model/Editing';
+import { ui } from '../../shared/i18n';
 import { tr } from '../l10n';
 import { locale, messages } from '../../shared/i18n';
 import * as vscode from 'vscode';
@@ -40,6 +43,45 @@ class MlxDocument implements vscode.CustomDocument {
     private writing = false;
 
     private runtime?:Runtime;
+    private drag?:{key:string; after:Block[]};
+
+    private control(id:number,index:number) {
+        const block=this.blocks.find(b=>b.id===id);
+        const c=block?.controls?.[index];
+        if (!block || block.kind!=='code' || block.locked || !c || c.invalid ||
+            block.content.slice(c.start,c.end)!==literal(c)) throw Error(ui.invalidControl);
+        return {c,policy:this.runtime?.state.policies?.[keyOf(id,index)]??nativePolicy(c)};
+    }
+
+    private schedule(edit:Extract<Edit,{op:'control'}>,before:Block[]) {
+        if (!this.runtime || !this.runtime.state.autoRun || edit.syncOnly) return;
+        const {id,index}=edit;
+        const previous=before.find(b=>b.id===id)?.controls?.[index];
+        const {c,policy}=this.control(id,index);
+        if (!previous || literal(previous)===literal(c) || policy.scope==='none') return;
+        this.runtime.schedule(()=>{
+            if (this.closed || this.active || !this.writer || !vscode.workspace.isTrusted) return;
+            const latest=this.control(id,index);
+            if (latest.c!==c || latest.policy.scope==='none') return;
+            return plan(this.blocks,latest.policy.scope,id);
+        },policy.trigger==='debounced');
+    }
+
+    private reindex(edit:Edit) {
+        const r=this.runtime;
+        if (!r) return;
+        if (edit.op!=='detach' && edit.op!=='remove' && edit.op!=='configure') return;
+        const next:Record<string,ControlPolicy>={};
+        for (const [key,policy] of Object.entries(r.state.policies??{})) {
+            const [id,i]=key.split(':').map(Number);
+            if (id!==edit.id) next[key]=policy;
+            else if (edit.op==='detach' && i!==edit.index) next[keyOf(id,i>edit.index?i-1:i)]=policy;
+            else if (edit.op==='configure') {
+                next[key]=i===edit.index && edit.scope!==undefined ? {...policy,scope:edit.scope}:policy;
+            }
+        }
+        r.policies(next);
+    }
     constructor(readonly uri:vscode.Uri, private emit:(change:Change)=>void,private backups:string,
         private backupId?:string,private manager?:RuntimeManager) {
         this.runtime = manager?.open(uri,state=>{
@@ -49,6 +91,7 @@ class MlxDocument implements vscode.CustomDocument {
 
     private publish(origin?:string,ack?:number,reload=false) {
         if (!this.snapshot || this.closed) return;
+        if (reload) this.drag=undefined;
         const view = { ...toView(this.snapshot), blocks:this.blocks, readOnly:this.snapshot.readOnly,
             copyOnly:this.writer?.copyOnly };
         this.message = { type:'document',view,revision:++this.revision,nextId:this.nextId,origin,ack };
@@ -97,6 +140,7 @@ class MlxDocument implements vscode.CustomDocument {
     async save(target:vscode.Uri, token:vscode.CancellationToken, saveAs=false) {
         if (!this.writer || target.scheme !== 'file') throw Error(tr('This document is read-only.'));
         if (this.writing) throw Error(tr('A save is in progress.'));
+        this.drag=undefined;
         this.writing = true;
         const blocks = this.blocks;
         try {
@@ -133,6 +177,27 @@ class MlxDocument implements vscode.CustomDocument {
         if (runtimeRequest(input)) {
             const runtime = this.runtime;
             if (!runtime || !vscode.workspace.isTrusted) return notice(tr('Run MATLAB in a trusted local workspace.'));
+            if (input.type==='autoRun'||input.type==='button'||input.type==='policy') {
+                if (!this.writer || input.revision!==this.revision || this.active) return notice(ui.invalidControl);
+                if (input.type==='autoRun') return runtime.setAutomatic(input.enabled);
+                try {
+                    const {id,index}=input;
+                    const {c,policy}=this.control(id,index);
+                    if (input.type==='policy') {
+                        if (!validPolicy(c,input.policy)) throw Error(ui.controlLocked);
+                        const native=nativePolicy(c);
+                        const next={...runtime.state.policies};
+                        const key=keyOf(id,index);
+                        if (input.policy.scope===native.scope && input.policy.trigger===native.trigger) delete next[key];
+                        else next[key]={scope:input.policy.scope,trigger:input.policy.trigger};
+                        runtime.policies(next);
+                    } else {
+                        if (c.type!=='button' || policy.scope==='none') throw Error(ui.controlLocked);
+                        await runtime.start(plan(this.blocks,policy.scope,id),'button');
+                    }
+                } catch(e) { notice((e as Error).message); }
+                return;
+            }
             if (input.type==='plot') {
                 const t = messages(vscode.env.language);
                 const bytes = runtime.image(input.id);
@@ -177,17 +242,32 @@ class MlxDocument implements vscode.CustomDocument {
                     (parent?.origin!==origin || parent.ack!==input.parent))) throw Error(tr('The document changed. Retry with the latest content.'));
                 if (!this.writer) throw Error(tr('This document is read-only.'));
                 const before = this.blocks;
+                const edit=input.edit;
+                const prior=this.runtime?.state.policies;
                 const after = applyEdit(before,input.edit,this.nextId);
                 if (after.length > before.length) this.nextId++;
                 this.blocks = after;
+                this.reindex(edit);
+                const policies=this.runtime?.state.policies;
                 const writer = this.writer;
-                const restore = (blocks:Block[])=>{
+                const restore = (blocks:Block[],settings?:Record<string,ControlPolicy>)=>{
                     if (this.writer !== writer) return;
+                    this.drag=undefined;
+                    if (prior!==policies) this.runtime?.policies(settings??{});
                     this.blocks = blocks;
                     this.publish();
                 };
-                this.emit({document:this,label:tr('Edit Live Script'),undo:()=>restore(before),redo:()=>restore(after)});
+                const key=edit.op==='control' && Number.isSafeInteger(edit.gesture)
+                    ? [origin,edit.id,edit.index,edit.gesture].join(':') : '';
+                if (key && this.drag?.key===key && this.drag.after===before) this.drag.after=after;
+                else {
+                    const history={key,after};
+                    this.drag=key?history:undefined;
+                    this.emit({document:this,label:tr('Edit Live Script'),undo:()=>restore(before,prior),
+                        redo:()=>restore(history.after,policies)});
+                }
                 this.publish(origin,input.sequence);
+                if (edit.op==='control') this.schedule(edit,before);
             } catch (error) {
                 if (this.message) send({...this.message, ...{origin:undefined,ack:undefined}});
                 notice((error as Error).message);
