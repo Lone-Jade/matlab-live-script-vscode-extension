@@ -165,5 +165,26 @@
     "on line": "所在行",
     "replaced $ matches": "已替换 $ 处匹配",
     "replaced match on line $": "已替换第 $ 行的匹配"
-  }
+  },
+  "autoControls": "控件自动运行",
+  "autoHint": "仅本次打开有效。调参可能启动 MATLAB 并执行代码。",
+  "pendingControl": "等待更新",
+  "controlSettings": "配置控件",
+  "scope": "执行范围",
+  "noRun": "不运行",
+  "thisCell": "本块",
+  "thisSection": "本节",
+  "whole": "全文",
+  "temporary": "仅本次有效",
+  "persist": "存入 MLX",
+  "sliderTrigger": "滑块触发时机",
+  "releaseSlider": "松手运行",
+  "pauseSlider": "停顿 350 毫秒后运行",
+  "apply": "应用",
+  "removeButton": "删除运行按钮",
+  "inputTip": "Enter 提交并触发运行，失焦仅同步代码。",
+  "scopeHelp": "临时配置不覆盖文件中已保存的范围。",
+  "unknownScope": "已保留未知配置，选择新范围后才会修改。",
+  "off": "关",
+  "on": "开"
 }

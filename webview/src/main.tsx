@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import type { ControlPolicy } from '../../shared/model/ControlPolicy';
 import type { Snapshot } from '../../shared/protocol/Runtime';
 import { applyEdit, type Edit } from '../../shared/model/Editing';
 import { busy, type RuntimeRequest, type RuntimeState, type Scope, type CellResult } from '../../shared/protocol/Runtime';
@@ -153,8 +154,9 @@ function Result({result:r,runtime}:{result:CellResult;runtime:RuntimeState}) {
         {r.error && !r.stderr.includes(r.error) && <pre role="alert">{r.error}</pre>}
     </section>;
 }
-function Reader({view,revision,copied,refresh,send,runtime}:DocumentMessage & {
+function Reader({view,revision,copied,refresh,send,runtime,controlAction}:DocumentMessage & {
     runtime?:RuntimeState;
+    controlAction:(id:number,index:number,policy?:ControlPolicy)=>void;
     copied:number; refresh:()=>void; send:(e:Edit)=>boolean;
 }) {
     const [hidden,hide] = useState(state.hidden);
@@ -225,9 +227,13 @@ function Reader({view,revision,copied,refresh,send,runtime}:DocumentMessage & {
                 <button onClick={()=>insert('break')}><Icon name="plus"/>{t.section}</button>
                 <span className="divider"/>
                 <button className="run" disabled={running || !codes.length} title="Ctrl+Alt+Enter" onClick={()=>run('all')}>▷ {t.runAll}</button>
-                <button disabled={!running || runtime?.phase==='Stopping'} onClick={()=>api.postMessage({type:'stop'})}>■ {t.stop}</button>
+                <button disabled={(!running && !runtime?.pendingControl) || runtime?.phase==='Stopping'} onClick={()=>api.postMessage({type:'stop'})}>■ {t.stop}</button>
                 <span className="divider"/>
             </>}
+            {runtime && !view.readOnly && <button className="auto" role="switch" aria-checked={!!runtime.autoRun}
+                title={t.autoHint} onClick={()=>api.postMessage({type:'autoRun',revision,enabled:!runtime.autoRun})}>
+                <span aria-hidden="true"/>{t.autoControls} · {runtime.autoRun?t.on:t.off}</button>}
+            {runtime?.pendingControl && <small role="status">{t.pendingControl}</small>}
             <button disabled={!codes.length} onClick={()=>hide(!hidden)}><Icon name="code"/>{hidden?t.showCode:t.hideCode}</button>
             <button disabled={!folded.length && !hidden} onClick={()=>{fold([]);hide(false);}}><Icon name="expand"/>{t.expandAll}</button>
             <button title={t.reread} aria-label={t.refresh} onClick={refresh}><Icon name="refresh"/><span className="long">{t.refresh}</span></button>
@@ -240,7 +246,7 @@ function Reader({view,revision,copied,refresh,send,runtime}:DocumentMessage & {
             {view.copyOnly && <div className="guard">{view.copyOnly} · {t.keepOriginal}
                 <button onClick={()=>api.postMessage({type:'saveCopy'})}>{t.saveCopy}</button></div>}
             {view.readOnly && <small className="hint">{view.readOnly}</small>}
-            {hidden && !view.outputs.length && codes.length===view.blocks.length && <p>{t.hidden}</p>}
+            {hidden && !codes.some(b=>b.controls?.length) && !view.outputs.length && codes.length===view.blocks.length && <p>{t.hidden}</p>}
             {view.blocks.map((block,index)=>{
                 const {id,kind,markdown} = block;
                 const open = !folded.includes(id);
@@ -248,7 +254,11 @@ function Reader({view,revision,copied,refresh,send,runtime}:DocumentMessage & {
                 const change = (text:string)=>send({op:'change',id,text});
                 const isCode = kind==='code';
                 if (isCode) ordinal++;
+                const action=(index:number,policy?:ControlPolicy)=>controlAction(id,index,policy);
                 return <React.Fragment key={id}>
+                    {isCode && hidden && !!block.controls?.length && <div className="compact-controls">
+                        <Controls compact {...{block,send,disabled,runtime,action}}/>
+                    </div>}
                     {(!isCode || !hidden) && <article id={'block-'+id} className={active===id?'selected':''}
                         onMouseDown={()=>select(id)} onFocus={()=>select(id)}
                         onDragOver={e=>{if (drag!=null) e.preventDefault();}}
@@ -274,7 +284,7 @@ function Reader({view,revision,copied,refresh,send,runtime}:DocumentMessage & {
                                     <Icon name={copied===id?'check':'copy'}/>{copied===id?t.copied:t.copyCode}</button>
                             </div>
                             {open && <>
-                                <Controls {...{block,send,disabled}}/>
+                                <Controls {...{block,send,disabled,runtime,action}}/>
                                 <CodeCell content={block.content} onChange={disabled?undefined:change}/>
                             </>}
                         </section> : markdown!==undefined ? <>
@@ -345,10 +355,14 @@ function App() {
             return true;
         } catch(e) {setNotice((e as Error).message);return false;}
     }
+    function controlAction(id:number,index:number,policy?:ControlPolicy) {
+        const revision=current.current?.revision;
+        if (revision!==undefined) api.postMessage(policy?{type:'policy',id,index,revision,policy}:{type:'button',id,index,revision});
+    }
     function refresh(){ setNotice(t.refreshing); api.postMessage({type:'refresh'}); }
     return <>
         {notice && <aside role="status" onClick={()=>setNotice('')}>{notice}</aside>}
-        {doc ? <Reader {...doc} {...{copied,refresh,send,runtime}}/> :
+        {doc ? <Reader {...doc} {...{copied,refresh,send,runtime,controlAction}}/> :
             <main>{error ? <div role="alert"><h2>{t.previewError}</h2><p>{error}</p>
                 <button onClick={refresh}><Icon name="refresh"/>{t.retry}</button></div> : t.reading}</main>}
     </>;

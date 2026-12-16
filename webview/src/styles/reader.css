@@ -152,3 +152,14 @@ mjx-container[display="true"] { display: block; text-align: center; margin: 14px
 @media(max-width:420px) { .bar .copy { margin-left:0; } }
 .live figcaption { flex-wrap: wrap; gap: 2px; }
 .live figcaption button { font: 12px var(--vscode-font-family); }
+.auto span { display:inline-block; width:23px; height:13px; border:1px solid currentColor; border-radius:8px; padding:2px; }
+.auto span::before { content:""; display:block; width:7px; height:7px; border-radius:50%; background:currentColor; }
+.auto[aria-checked=true] { color:var(--teal); font-weight:600; }
+.auto[aria-checked=true] span::before { margin-left:auto; }
+.controls .gear { padding:1px 3px; color:var(--blue); font-size:15px; min-height:22px; }
+.controls .native-run { padding:4px 10px; }
+.controls form small { flex-basis:100%; color:var(--muted); }
+.controls form select { max-width:100%; }
+.compact-controls { padding:12px 0; border-block:1px solid var(--line); margin:12px 0; }
+.compact-controls .controls { margin:0; }
+.compact-controls .control { padding:6px 10px; }

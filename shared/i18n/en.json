@@ -165,5 +165,26 @@
     "on line": "on line",
     "replaced $ matches": "replaced $ matches",
     "replaced match on line $": "replaced match on line $"
-  }
+  },
+  "autoControls": "Auto Run Controls",
+  "autoHint": "Applies to this open document only. A change can start MATLAB and execute code.",
+  "pendingControl": "Update pending",
+  "controlSettings": "Configure control",
+  "scope": "Run scope",
+  "noRun": "Do not run",
+  "thisCell": "This block",
+  "thisSection": "This section",
+  "whole": "Entire document",
+  "temporary": "This session only",
+  "persist": "Saved in MLX",
+  "sliderTrigger": "Slider trigger",
+  "releaseSlider": "On release",
+  "pauseSlider": "After 350 ms idle",
+  "apply": "Apply",
+  "removeButton": "Remove run button",
+  "inputTip": "Enter to apply and run. Leaving the field only updates code.",
+  "scopeHelp": "Temporary settings do not replace the saved scope.",
+  "unknownScope": "Unrecognized setting preserved. Choose a scope to change it.",
+  "off": "Off",
+  "on": "On"
 }
