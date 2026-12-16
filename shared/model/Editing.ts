@@ -1,3 +1,4 @@
+import { type ControlScope, persistentScope } from './ControlPolicy';
 import { ui } from '../i18n';
 import type { Block, Control } from './Document';
 
@@ -6,8 +7,9 @@ export type Edit =
     | { op: 'insert'; id: number; kind: 'code' | 'text' | 'break' }
     | { op: 'remove' | 'duplicate'; id: number }
     | { op: 'move'; id: number; to: number }
-    | { op: 'control'; id: number; index: number; value: string }
-    | { op: 'attach'; id: number; name: string; control: Control }
+    | { op: 'control'; id: number; index: number; value: string; syncOnly?:boolean; gesture?:number }
+    | { op: 'attach'; id: number; name: string; control: Control; scope?:ControlScope }
+    | { op:'configure'; id:number; index:number; label:string; scope?:ControlScope }
     | { op: 'detach'; id: number; index: number };
 
 export const literal = (control: Control) => String(control.data.value);
@@ -73,6 +75,14 @@ export function applyEdit(blocks: Block[], edit: Edit, nextId: number): Block[] 
     if (!b && !(edit.op === 'insert' && edit.id === -1)) throw Error(ui.missingBlock);
     if (edit.op !== 'insert' && b.locked) throw Error(b.locked);
     const requireCode = () => { if (b.kind !== 'code') throw Error(ui.needCode); };
+    function model(scope:ControlScope) {
+        if (!persistentScope(scope)) throw Error(ui.controlLocked);
+        return scope==='section'?'Section':'Nothing';
+    }
+    function label(text:string) {
+        if (typeof text!=='string'||!text.trim()||/[\r\n]/.test(text)||text.length>256) throw Error(ui.oneLine);
+        return text;
+    }
     switch (edit.op) {
         case 'insert': {
             const kind = edit.kind;
@@ -100,14 +110,31 @@ export function applyEdit(blocks: Block[], edit: Edit, nextId: number): Block[] 
             else if (b.markdown !== undefined) list[index] = { ...b, markdown:edit.text };
             else throw Error(ui.readOnlyParagraph);
             break;
+        case 'configure': {
+            requireCode();
+            const c=b.controls?.[edit.index];
+            if (!Number.isInteger(edit.index)||!c||c.invalid) throw Error(ui.invalidControl);
+            const data={...c.data,text:label(edit.label)};
+            if (edit.scope!==undefined) data.executionModel=model(edit.scope);
+            list[index]={...b,controls:b.controls!.map(item=>item===c?{...c,data}:item)};
+            break;
+        }
         case 'attach': {
             requireCode();
+            const executionModel=model(edit.scope??'section');
+            if (edit.control.type==='button') {
+                const prefix=b.content+(b.content && !b.content.endsWith('\n')?'\n':'');
+                const button:Control={type:'button',start:prefix.length,end:prefix.length+1,
+                    data:{text:label(edit.control.data.text),value:' ',executionModel}};
+                list[index]={...b,content:prefix+' ',controls:[...b.controls??[],button]};
+                break;
+            }
             if (typeof edit.name !== 'string' || !/^[a-zA-Z]\w{0,62}$/.test(edit.name)) throw Error(ui.badName);
             const c = edit.control;
             const value = validateControl(c,literal(c));
             const prefix = b.content + (b.content && !b.content.endsWith('\n') ? '\n' : '') + edit.name + ' = ';
             const control = { type:c.type, start:prefix.length, end:prefix.length+String(value).length,
-                data:{ ...c.data, value, executionModel:'Nothing' } };
+                data:{ ...c.data, value, executionModel } };
             list[index] = { ...b, content:prefix + value + ';', controls:[...(b.controls ?? []),control] };
             break;
         }
@@ -115,7 +142,14 @@ export function applyEdit(blocks: Block[], edit: Edit, nextId: number): Block[] 
         case 'control': {
             requireCode();
             const c = b.controls?.[edit.index];
-            if (!Number.isInteger(edit.index) || !c || c.type === 'button') throw Error(ui.controlLocked);
+            if (!Number.isInteger(edit.index) || !c) throw Error(ui.controlLocked);
+            if (c.type==='button') {
+                if (edit.op!=='detach'||b.content.slice(c.start,c.end)!==' ') throw Error(ui.keepButton);
+                const rest={...b,controls:b.controls!.filter(x=>x!==c)};
+                list[index]={...rest,content:b.content.slice(0,c.start)+b.content.slice(c.end),
+                    controls:rest.controls.map(x=>x.start>=c.end?{...x,start:x.start-1,end:x.end-1}:x)};
+                break;
+            }
             if (edit.op === 'detach') {
                 list[index] = { ...b, controls:b.controls!.filter(x => x !== c) };
                 break;

@@ -6,6 +6,7 @@ export interface Control {
         text: string;
         value: number | string | boolean;
         executionModel?: string;
+        executionOn?: string;
         minimum?: number;
         maximum?: number;
         step?: number;
