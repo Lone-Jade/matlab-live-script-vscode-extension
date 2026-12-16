@@ -1,3 +1,4 @@
+import { position, type Preview } from '../../shared/protocol/Data';
 import { randomUUID } from 'node:crypto';
 import type { Block } from '../../shared/model/Document';
 import { busy, type CellResult, type RuntimeState, type Scope } from '../../shared/protocol/Runtime';
@@ -30,6 +31,7 @@ const reason = (e:unknown)=>e instanceof Error ? e.message : String(e);
 // Each CustomDocument owns exactly one runtime. Its panels share the same queue.
 export class Runtime {
     state = initial();
+    private readonly images = new Map<string,Buffer>();
     private bridge?:Transport;
     private generation = 0;
     private revision = 0;
@@ -50,10 +52,60 @@ export class Runtime {
             status:r.status==='running' && !this.bridge ? 'cancelled' : r.status};
         return results;
     }
-    edited(revision:number,reload=false) {
+    edited(revision:number,reload=false,blocks?:Block[]) {
         this.revision = revision;
-        if (Object.keys(this.state.results).length)
-            this.update({results:reload?{}:this.invalidate()});
+        if (reload) this.images.clear();
+        if (!Object.keys(this.state.results).length) return;
+        const results:RuntimeState['results'] = reload?{}:this.invalidate();
+        if (blocks) {
+            const ids = new Set(blocks.filter(b=>b.kind==='code').map(b=>b.id));
+            for (const [id,result] of Object.entries(results)) {
+                if (ids.has(Number(id))) continue;
+                for (const plot of result.figures??[]) this.images.delete(plot.id);
+                delete results[Number(id)];
+            }
+        }
+        this.update({results});
+    }
+
+    async page(name:string,row:number,col:number) {
+        const bridge = this.bridge;
+        if (!bridge || this.state.phase!=='Ready' || !position(row) || !position(col) ||
+            !this.state.variables.some(v=>v.name===name)) throw Error('Unavailable variable');
+        return bridge.call<Preview>('page',{name,row,col});
+    }
+
+    image(id:string) { return this.images.get(id); }
+
+    async show(id:string) {
+        const plot = Object.values(this.state.results).flatMap(r=>r.figures??[]).find(f=>f.id===id);
+        if (!plot || !this.bridge || this.state.phase!=='Ready' || !this.state.openFigures?.includes(plot.key))
+            return false;
+        try { return await this.bridge.call<boolean>('showFigure',{key:plot.key}); }
+        catch {
+            this.update({openFigures:this.state.openFigures?.filter(k=>k!==plot.key)});
+            return false;
+        }
+    }
+
+    private async collect(bridge:Transport, result:CellResult, id:number) {
+        const figures = [];
+        const collected = new Map<string,Buffer>();
+        let total = [...this.images.values()].reduce((n,b)=>n+b.length,0);
+        const issues = new Set(result.issues);
+        for (const f of result.figures??[]) {
+            try {
+                const bytes = await bridge.takeImage!(f.id);
+                if (this.bridge!==bridge || !this.state.results[id]) continue;
+                if (total+bytes.length>96*1024*1024) { issues.add('limit'); continue; }
+                collected.set(f.id,bytes);
+                total += bytes.length;
+                figures.push(f);
+            } catch { issues.add('export'); }
+        }
+        if (this.bridge===bridge && this.state.results[id])
+            for (const [key,bytes] of collected) this.images.set(key,bytes);
+        return {...result,figures,issues:[...issues]};
     }
 
     private fail(e:unknown) {
@@ -85,14 +137,16 @@ export class Runtime {
                 if (this.stopRequested || version!==this.revision) break;
                 const since = Date.now();
                 this.executionId = randomUUID();
+                for (const f of this.state.results[cell.id]?.figures??[]) this.images.delete(f.id);
                 const running:CellResult = {status:'running',stdout:'',stderr:'',elapsed:0};
                 this.update({phase:'Running',since,current:cell.ordinal,results:{...this.state.results,[cell.id]:running}});
-                const result = await bridge.call<CellResult>('execute',{executionId:this.executionId,source:cell.source});
+                const raw = await bridge.call<CellResult>('execute',{executionId:this.executionId,source:cell.source});
+                const {openFigures,...result} = await this.collect(bridge,raw,cell.id);
                 if (generation!==this.generation) return;
                 this.executionId = undefined;
                 if (this.state.results[cell.id]) {
                     const done = {...result,elapsed:Date.now()-since,stale:version!==this.revision};
-                    this.update({results:{...this.state.results,[cell.id]:done}});
+                    this.update({openFigures,results:{...this.state.results,[cell.id]:done}});
                 }
                 if (result.status!=='success') break;
             }

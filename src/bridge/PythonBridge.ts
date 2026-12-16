@@ -1,5 +1,10 @@
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import { mkdtempSync } from 'node:fs';
+import { lstat, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { limits, readPng } from '../mlx/validation/PackageValidator';
+import { validImage } from '../../shared/protocol/Runtime';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { Environment } from './Environment';
@@ -13,6 +18,7 @@ export async function diagnose(folder:string, env:Environment) {
 
 export interface Transport {
     call<T>(method:string, params?:object):Promise<T>;
+    takeImage?(id:string):Promise<Buffer>;
     shutdown():Promise<void>;
 }
 
@@ -25,10 +31,14 @@ export class PythonBridge implements Transport {
     private error?:Error;
     private log = '';
 
-    constructor(folder:string, env:Environment, onExit:(error:Error)=>void) {
-        const child = this.process = spawn(env.pythonPath,[...flags,join(folder,'main.py')],
+    private readonly cache = mkdtempSync(join(tmpdir(),'mlx-'));
+
+    constructor(folder:string, env:Environment, onExit:(error:Error)=>void, dpi=150) {
+        const child = this.process = spawn(env.pythonPath,[...flags,join(folder,'main.py'),this.cache,String(dpi)],
             {cwd:folder,windowsHide:true,stdio:'pipe'});
-        this.closed = new Promise(resolve=>child.once('close',()=>resolve()));
+        this.closed = new Promise(resolve=>child.once('close',()=>{
+            void rm(this.cache,{recursive:true,force:true,maxRetries:3}).then(()=>resolve(),()=>resolve());
+        }));
         const fail = (e:Error)=>{
             if (this.error) return;
             this.error = e;
@@ -62,6 +72,19 @@ export class PythonBridge implements Transport {
             this.pending.set(id,{resolve,reject});
             this.process.stdin.write(JSON.stringify({jsonrpc:'2.0',method,id,params})+'\n');
         });
+    }
+
+    async takeImage(id:string) {
+        if (!validImage(id)) throw Error('Invalid image ID');
+        const file = join(this.cache,id);
+        try {
+            const info = await lstat(file);
+            if (info.isFile() && info.size<=limits.image) {
+                const png = await readFile(file);
+                if (readPng('data:image/png;base64,'+png.toString('base64'))) return png;
+            }
+            throw Error('Invalid PNG');
+        } finally { await rm(file,{force:true}); }
     }
 
     async shutdown() {

@@ -9,6 +9,7 @@ import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from environment import inspect_environment
+from figures import Figures
 
 wire = sys.stdout
 sys.stdout = sys.stderr
@@ -69,6 +70,25 @@ def variables(eng):
     return dict(variables=summary, total=len(rows))
 
 
+def page(eng, args):
+    name, row, col = args["name"], args["row"], args["col"]
+    if (not isinstance(name, str) or not name.isidentifier()
+            or not all(type(i) is int and 1 <= i < 2**53 for i in (row, col))):
+        raise ValueError("Invalid page request")
+    rows = json.loads(eng.eval("builtin('jsonencode',builtin('whos'))", nargout=1))
+    if isinstance(rows, dict):
+        rows = [rows]
+    var = next((v for v in rows[:500] if v["name"] == name), None)
+    if not var:
+        raise ValueError("Variable unavailable")
+    if len(var["size"]) > 2 or var["class"] not in {
+            "double", "single", "logical", "table", "string", "char", "cell",
+            "datetime", "duration", "categorical", "int8", "int16", "int32",
+            "int64", "uint8", "uint16", "uint32", "uint64"}:
+        return dict(summary=True, kind=var["class"], size="×".join(map(str, var["size"])))
+    return json.loads(eng.feval("mlxbridge.page", name, float(row), float(col), nargout=1))
+
+
 def serve():
     queue = Queue()
     threading.Thread(target=read_requests, args=(queue,), daemon=True).start()
@@ -85,6 +105,11 @@ def serve():
                     else:
                         result = dict(status="failed", error=str(exc)[:8192])
                 result.update(stdout=out.getvalue(), stderr=err.getvalue())
+                try:
+                    result.update(figures.capture())
+                except Exception as exc:
+                    print(exc, file=sys.stderr)
+                    result.update(issues=["export"], openFigures=[])
                 reply(active, result)
                 active = None
             try:
@@ -116,17 +141,26 @@ def serve():
                     if Path(eng.matlabroot()).resolve() != Path(info["root"]):
                         raise RuntimeError("启动的 MATLAB 与 Engine 配置不匹配")
                     eng.cd(args["directory"], nargout=0)
+                    figures = Figures(eng, sys.argv[1], sys.argv[2])
                     reply(req, dict(release=info["release"], directory=eng.pwd()))
                 elif method == "getStatus":
                     reply(req, dict(connected=eng is not None))
                 elif eng is None:
                     raise RuntimeError("尚未启动 MATLAB")
                 elif method == "execute":
+                    try:
+                        figures.begin()
+                    except Exception:
+                        figures.before = set()
                     interrupted = False
                     out, err = Output(), Output()
                     future = eng.eval(args["source"], nargout=0, background=True,
                                       stdout=out, stderr=err)
                     active = req
+                elif method == "showFigure":
+                    reply(req, figures.show(args["key"]))
+                elif method == "page":
+                    reply(req, page(eng, args))
                 elif method == "getWorkspace":
                     reply(req, variables(eng))
                 elif method == "getCurrentDirectory":

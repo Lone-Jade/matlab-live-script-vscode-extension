@@ -11,3 +11,9 @@
 !resources/runtime.svg
 !python/bridge/main.py
 !python/bridge/environment.py
+!python/bridge/figures.py
+!matlab/+mlxbridge/figures.m
+!package.nls*.json
+!matlab/+mlxbridge/page.m
+!resources/data.js
+!resources/data.css
