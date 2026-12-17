@@ -27,3 +27,19 @@ it('masks strings, escapes and comments but recognizes transpose and continuatio
     expect(lex('a="foo').string).toBe(2);
     expect(make('a','?','b').incomplete).toBe(true);
 });
+import {SymbolIndex} from '../../src/language/SymbolIndex';
+it('resolves prior assignments and isolates local variables, functions and unsupported cells',()=>{
+    const index=new SymbolIndex(make('alpha=3;','%%','al','later=1;','function y = calc(x)','inside=x;','end','?','other=1;'));
+    expect(index.visible(2,2).map(s=>s.name)).toEqual(['alpha','calc']);
+    expect(index.visible(5,0).map(s=>s.name)).toEqual(['inside','x','y','calc']);
+    expect(index.complete(2,2,['alpha','alt'],['alias'],{}).options.map(o=>o.label)).toEqual(['alpha','alt','alias','all']);
+    expect(index.word(4,14)?.name).toBe('calc');
+    expect(index.marks).toEqual([]);
+});
+it('checks unambiguous syntax only and skips quoted names',()=>{
+    const i=new SymbolIndex(make("a=A(end)'; % x =","if x", "b = ...", "  'end';", 'c = ;','d=(1]','s="open'));
+    expect(i.marks.map(x=>x.code)).toEqual(['assignment','bracket','literal','missingEnd']);
+    expect(i.word(0,14)).toBeUndefined();
+    expect(i.word(3,4)).toBeUndefined();
+    expect(new SymbolIndex(make('for i=1:3','a(i) = i;','end','end')).marks[0].code).toBe('extraEnd');
+});
