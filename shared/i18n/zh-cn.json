@@ -209,7 +209,6 @@
   "zeros": "全零数组",
   "ones": "全一数组",
   "mean": "均值",
-  "size": "数组维度",
   "legend": "添加图例",
   "meshgrid": "网格坐标",
   "strcmp": "比较字符串"

@@ -163,3 +163,19 @@ mjx-container[display="true"] { display: block; text-align: center; margin: 14px
 .compact-controls { padding:12px 0; border-block:1px solid var(--line); margin:12px 0; }
 .compact-controls .controls { margin:0; }
 .compact-controls .control { padding:6px 10px; }
+.issue-count b { border-radius: 10px; padding: 0 6px; background: var(--line); }
+.problems { width: min(100% - 24px,980px); margin:auto; max-height: 24vh; overflow:auto; padding: 4px 0 10px; }
+.problems small { color:var(--muted); font-size:12px; }
+.problems button { width:100%; text-align:left; white-space:normal; gap:10px; padding:6px; height:auto; font-size:13px; }
+.problems button span { font:12px var(--mono); flex-shrink:0; }
+.problems button small { margin-left:auto; }
+.problems [data-severity=error] b {color:var(--vscode-errorForeground,#c53030)}
+.problems [data-severity=warning] b {color:var(--vscode-editorWarning-foreground,#aa7200)}
+.source .cm-tooltip { color:var(--fg); background:var(--vscode-editorWidget-background,var(--bg)); border:1px solid var(--line); box-shadow:0 4px 14px #0002; }
+.source .cm-tooltip-autocomplete ul li[aria-selected] { background:var(--vscode-list-activeSelectionBackground,#12629a); color:var(--vscode-list-activeSelectionForeground,white); }
+.source .cm-completionDetail {font-size:12px; margin-left:18px; opacity:.8;}
+.source .cm-tooltip-autocomplete ul { max-height: min(32vh,240px); }
+.source .cm-diagnostic {font:13px var(--ui);}
+.tools { width:min(100% - 28px,1160px); gap:4px; padding-block:5px; }
+.tools button { padding-inline:7px; }
+@media (max-width:850px) { .tools {gap:2px} .tools button {padding-inline:5px} }

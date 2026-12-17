@@ -1,3 +1,5 @@
+import { LanguageSession,type LanguageServices } from '../language/LanguageSession';
+import {languageRequest} from '../../shared/protocol/Language';
 import { keyOf, nativePolicy, validPolicy, type ControlPolicy } from '../../shared/model/ControlPolicy';
 import { literal, type Edit } from '../../shared/model/Editing';
 import { ui } from '../../shared/i18n';
@@ -43,6 +45,7 @@ class MlxDocument implements vscode.CustomDocument {
     private writing = false;
 
     private runtime?:Runtime;
+    private language?:LanguageSession;
     private drag?:{key:string; after:Block[]};
 
     private control(id:number,index:number) {
@@ -83,10 +86,11 @@ class MlxDocument implements vscode.CustomDocument {
         r.policies(next);
     }
     constructor(readonly uri:vscode.Uri, private emit:(change:Change)=>void,private backups:string,
-        private backupId?:string,private manager?:RuntimeManager) {
+        private backupId?:string,private manager?:RuntimeManager,services?:LanguageServices) {
         this.runtime = manager?.open(uri,state=>{
             if (!this.closed) this.updates.fire({type:'runtime',state});
         });
+        if(services) this.language=new LanguageSession(services,uri,this.runtime,m=>this.updates.fire(m));
     }
 
     private publish(origin?:string,ack?:number,reload=false) {
@@ -95,6 +99,7 @@ class MlxDocument implements vscode.CustomDocument {
         const view = { ...toView(this.snapshot), blocks:this.blocks, readOnly:this.snapshot.readOnly,
             copyOnly:this.writer?.copyOnly };
         this.message = { type:'document',view,revision:++this.revision,nextId:this.nextId,origin,ack };
+        this.language?.edited(this.blocks,this.revision);
         this.runtime?.edited(this.revision,reload,this.blocks);
         this.updates.fire(this.message);
     }
@@ -174,6 +179,7 @@ class MlxDocument implements vscode.CustomDocument {
     async receive(input:unknown,send:(message:Response)=>void,origin='') {
         if (this.closed) return;
         const notice = (text:string)=>send({type:'notice',text});
+        if(languageRequest(input)) return this.language?.receive(input,send);
         if (runtimeRequest(input)) {
             const runtime = this.runtime;
             if (!runtime || !vscode.workspace.isTrusted) return notice(tr('Run MATLAB in a trusted local workspace.'));
@@ -228,6 +234,7 @@ class MlxDocument implements vscode.CustomDocument {
         if (input.type === 'ready') {
             if (this.message) send(this.message);
             else await this.refresh();
+            this.language?.ready(send);
             if (this.runtime) send({type:'runtime',state:this.runtime.state});
         } else if (input.type === 'refresh') {
             if (this.snapshot && this.blocks!==this.saved) return notice(tr('Save your changes or revert the file in VS Code first.'));
@@ -289,6 +296,7 @@ class MlxDocument implements vscode.CustomDocument {
     }
     dispose() {
         this.closed = true;
+        this.language?.dispose();
         this.manager?.close(this.uri,this.runtime);
         this.updates.dispose();
         this.snapshot = undefined;
@@ -300,10 +308,10 @@ class MlxDocument implements vscode.CustomDocument {
 export class MlxEditorProvider implements vscode.CustomEditorProvider<MlxDocument> {
     private changes = new vscode.EventEmitter<Change>();
     readonly onDidChangeCustomDocument = this.changes.event;
-    constructor(private readonly extensionUri:vscode.Uri,private readonly backups='',private manager?:RuntimeManager) {}
+    constructor(private readonly extensionUri:vscode.Uri,private readonly backups='',private manager?:RuntimeManager,private language?:LanguageServices) {}
     dispose() { this.changes.dispose(); }
     openCustomDocument(uri:vscode.Uri,context?:vscode.CustomDocumentOpenContext) {
-        return new MlxDocument(uri,e=>this.changes.fire(e),this.backups,context?.backupId,this.manager);
+        return new MlxDocument(uri,e=>this.changes.fire(e),this.backups,context?.backupId,this.manager,this.language);
     }
     saveCustomDocument(d:MlxDocument,t:vscode.CancellationToken) { return d.save(d.uri,t); }
     saveCustomDocumentAs(d:MlxDocument,u:vscode.Uri,t:vscode.CancellationToken) { return d.save(u,t,true); }

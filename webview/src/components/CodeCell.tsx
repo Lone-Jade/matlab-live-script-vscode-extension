@@ -1,3 +1,6 @@
+import {setDiagnostics} from '@codemirror/lint';
+import type {Issue} from '../../../shared/protocol/Language';
+import {intelligence,register,type Context} from './Language';
 import { t } from '../i18n';
 import { useLayoutEffect } from 'react';
 import { defaultKeymap, indentWithTab } from '@codemirror/commands';
@@ -60,13 +63,16 @@ const matlabIndent = indentService.of((ctx,pos)=>{
     return Math.max(0,ctx.lineIndent(last.from)+ctx.unit*(Number(extra)-Number(out)));
 });
 
-export function CodeCell({content,onChange,md=false}:{
+export function CodeCell({content,onChange,md=false,language,issues}:{
+    language?:Context;issues?:Issue[];
     content:string; onChange?:(s:string)=>void; md?:boolean;
 }) {
     const parent = useRef<HTMLDivElement>(null);
     const view = useRef<EditorView | null>(null);
     const emit = useRef(onChange);
     emit.current = onChange;
+    const context=useRef(language);
+    context.current=language;
     const editable = !!onChange;
     const applying = useRef(false);
     useLayoutEffect(()=>{
@@ -80,6 +86,7 @@ export function CodeCell({content,onChange,md=false}:{
                 md ? [markdown(),EditorView.lineWrapping] : [lineNumbers(),matlabIndent,matlab],
                 syntaxHighlighting(colors),bracketMatching(),highlightSelectionMatches(),
                 editable ? [closeBrackets(),indentUnit.of('    '),highlightActiveLine()] : [],
+                language?intelligence(()=>context.current!,editable):[],
                 keymap.of([...closeBracketsKeymap,...searchKeymap,...defaultKeymap,indentWithTab]),
                 EditorView.updateListener.of(update=>{
                     if (update.docChanged && !applying.current) emit.current?.(update.state.doc.toString());
@@ -87,7 +94,8 @@ export function CodeCell({content,onChange,md=false}:{
             ]
         });
         view.current = editor;
-        return ()=>{ editor.destroy(); view.current = null; };
+        const remove=language && register(language.id,editor);
+        return ()=>{ remove?.(); editor.destroy(); view.current = null; };
     },[editable,md]);
     useLayoutEffect(()=>{
         const editor = view.current;
@@ -98,5 +106,14 @@ export function CodeCell({content,onChange,md=false}:{
                 selection:{anchor:Math.min(editor.state.selection.main.head,content.length)}});
         } finally { applying.current = false; }
     });
+    useLayoutEffect(()=>{
+        const v=view.current;
+        if(!v||!language) return;
+        const length=v.state.doc.length;
+        v.dispatch(setDiagnostics(v.state,(issues??[]).filter(i=>i.offset<=length).map(i=>({
+            from:i.offset,to:Math.min(i.offset+i.length,length),severity:i.severity,
+            message:i.message,source:i.source+' · '+i.code
+        }))));
+    },[issues,editable,content]);
     return <div ref={parent} className="source"/>;
 }

@@ -1,3 +1,6 @@
+import {reveal,suggest} from './components/Language';
+import type {LanguageResponse,Target} from '../../shared/protocol/Language';
+type Report=Extract<LanguageResponse,{type:'issues'}>;
 import { t } from './i18n';
 import type { ControlPolicy } from '../../shared/model/ControlPolicy';
 import type { Snapshot } from '../../shared/protocol/Runtime';
@@ -154,12 +157,22 @@ function Result({result:r,runtime}:{result:CellResult;runtime:RuntimeState}) {
         {r.error && !r.stderr.includes(r.error) && <pre role="alert">{r.error}</pre>}
     </section>;
 }
-function Reader({view,revision,copied,refresh,send,runtime,controlAction}:DocumentMessage & {
+function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,jump}:DocumentMessage & {
     runtime?:RuntimeState;
+    report?:Report; jump?:Target;
     controlAction:(id:number,index:number,policy?:ControlPolicy)=>void;
     copied:number; refresh:()=>void; send:(e:Edit)=>boolean;
 }) {
     const [hidden,hide] = useState(state.hidden);
+    const [problems,expand]=useState(false);
+    const issues=React.useMemo(()=>{
+        const map=new Map<number,Report['items']>();
+        for(const i of report?.items??[]){
+            if(!map.has(i.id)) map.set(i.id,[]);
+            map.get(i.id)!.push(i);
+        }
+        return map;
+    },[report]);
     const [folded,fold] = useState(state.folded);
     const [active,select] = useState(-1);
     const [editing,setEditing] = useState(-1);
@@ -189,6 +202,11 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction}:Docume
         window.addEventListener('keydown',shortcut,true);
         return ()=>window.removeEventListener('keydown',shortcut,true);
     });
+    function navigate(target:Target){
+        hide(false);select(target.id);fold(old=>old.filter(id=>id!==target.id));
+        requestAnimationFrame(()=>reveal(target));
+    }
+    useEffect(()=>{if(jump) navigate(jump);},[jump]);
     const toggle = (id:number)=>fold(folded.includes(id)?folded.filter(n=>n!==id):[...folded,id]);
     const insert = (kind:'text'|'code'|'break')=>{
         const id = view.blocks.some(b=>b.id===active) ? active : view.blocks.at(-1)?.id ?? -1;
@@ -230,6 +248,10 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction}:Docume
                 <button disabled={(!running && !runtime?.pendingControl) || runtime?.phase==='Stopping'} onClick={()=>api.postMessage({type:'stop'})}>■ {t.stop}</button>
                 <span className="divider"/>
             </>}
+            <button className="check" onClick={()=>{expand(true);api.postMessage({type:'check',revision});}}>{t.checkCode}</button>
+            <button className="issue-count" aria-expanded={problems} onClick={()=>expand(!problems)}>
+                {t.problems} <b>{report?.items.length??0}</b>
+            </button>
             {runtime && !view.readOnly && <button className="auto" role="switch" aria-checked={!!runtime.autoRun}
                 title={t.autoHint} onClick={()=>api.postMessage({type:'autoRun',revision,enabled:!runtime.autoRun})}>
                 <span aria-hidden="true"/>{t.autoControls} · {runtime.autoRun?t.on:t.off}</button>}
@@ -240,7 +262,16 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction}:Docume
             {runtime ? <button className="release" title={t.runtime} onClick={()=>api.postMessage({type:'showRuntime'})}>
                 {runtime.release || 'MATLAB'} · {t[runtime.phase]}</button> :
                 <span className="release" title={view.version}>{view.release}</span>}
-        </div></header>
+        </div>
+        {problems && <section className="problems" aria-label={t.problems}>
+            <small role="status">{report?.status??t.checking}{report && !report.items.length && report.status!==t.checking && ' · '+t.noIssues}</small>
+            {report?.items.map((i,n)=><button key={n} data-severity={i.severity} onClick={()=>navigate(i)}>
+                <b>{i.severity==='error'?'⊗':i.severity==='warning'?'△':'ⓘ'}</b>
+                <span>MATLAB {String(i.ordinal).padStart(2,'0')} · L{i.line+1}:{i.column+1}</span>
+                {i.message}<small>{i.source} · {i.code}</small>
+            </button>)}
+        </section>}
+        </header>
         <main>
             {runtime?.message && <div className="guard" role="status">{runtime.message}</div>}
             {view.copyOnly && <div className="guard">{view.copyOnly} · {t.keepOriginal}
@@ -285,7 +316,8 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction}:Docume
                             </div>
                             {open && <>
                                 <Controls {...{block,send,disabled,runtime,action}}/>
-                                <CodeCell content={block.content} onChange={disabled?undefined:change}/>
+                                <CodeCell language={!block.locked?{id,revision,send:m=>api.postMessage(m)}:undefined}
+                                    issues={issues.get(id)} content={block.content} onChange={disabled?undefined:change}/>
                             </>}
                         </section> : markdown!==undefined ? <>
                             {!disabled && editing===id && <section className="md-source">
@@ -310,6 +342,8 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction}:Docume
 }
 
 function App() {
+    const [report,setReport]=useState<Report>();
+    const [jump,setJump]=useState<Target>();
     const [doc,setDoc] = useState<DocumentMessage>();
     const [runtime,setRuntime] = useState<RuntimeState>();
     const current = useRef<DocumentMessage|undefined>(undefined);
@@ -321,7 +355,10 @@ function App() {
     useEffect(()=>{
         let timer:number;
         function receive({data}:MessageEvent<Response>) {
-            if (data.type==='runtime') setRuntime(data.state);
+            if(data.type==='suggest') suggest(data);
+            else if(data.type==='issues'){if(data.revision===current.current?.revision) setReport(data);}
+            else if(data.type==='jump'){if(data.revision===current.current?.revision) setJump(data.target);}
+            else if (data.type==='runtime') setRuntime(data.state);
             else if (data.type==='document') {
                 if (data.origin===document.getElementById('root')!.dataset.panel && data.ack!=null &&
                     data.ack<sequence.current && data.revision<(current.current?.revision ?? 0)) return;
@@ -362,7 +399,7 @@ function App() {
     function refresh(){ setNotice(t.refreshing); api.postMessage({type:'refresh'}); }
     return <>
         {notice && <aside role="status" onClick={()=>setNotice('')}>{notice}</aside>}
-        {doc ? <Reader {...doc} {...{copied,refresh,send,runtime,controlAction}}/> :
+        {doc ? <Reader {...doc} report={report?.revision===doc.revision?report:undefined} jump={jump} {...{copied,refresh,send,runtime,controlAction}}/> :
             <main>{error ? <div role="alert"><h2>{t.previewError}</h2><p>{error}</p>
                 <button onClick={refresh}><Icon name="refresh"/>{t.retry}</button></div> : t.reading}</main>}
     </>;

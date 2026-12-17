@@ -209,7 +209,6 @@
   "zeros": "Array of zeros",
   "ones": "Array of ones",
   "mean": "Average",
-  "size": "Array dimensions",
   "legend": "Add legend",
   "meshgrid": "Grid coordinates",
   "strcmp": "Compare strings"

@@ -1,12 +1,13 @@
+import type {LanguageRequest,LanguageResponse} from './Language';
 import type { Edit } from '../model/Editing';
 import type { RuntimeState } from './Runtime';
 import type { ReaderView } from '../model/Document';
 
-export type Request =
+export type Request = LanguageRequest
     | { type: 'ready' | 'refresh' | 'saveCopy' }
     | { type: 'edit'; revision:number; edit:Edit; sequence:number; parent?:number }
     | { type: 'image' | 'copy'; id: number; revision: number };
-export type Response =
+export type Response = LanguageResponse
     | { type:'plot'; id:string; uri:string }
     | { type:'runtime'; state:RuntimeState }
     | { type: 'document'; view: ReaderView; revision: number; nextId:number; ack?:number; origin?:string }
@@ -14,7 +15,7 @@ export type Response =
     | { type: 'copied'; id: number; revision: number }
     | { type: 'notice' | 'error'; text: string };
 
-export function isRequest(value: unknown): value is Request {
+export function isRequest(value: unknown): value is Exclude<Request,LanguageRequest> {
     if (!value || typeof value !== 'object') return false;
     const { type, id, revision } = value as Record<string, unknown>;
     if (type === 'ready' || type === 'refresh' || type === 'saveCopy') return true;
