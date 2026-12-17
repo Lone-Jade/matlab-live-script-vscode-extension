@@ -1,6 +1,9 @@
 import {expect,it} from 'vitest';
 import {VirtualDocument,lex} from '../../src/language/VirtualDocument';
 import type {Block} from '../../shared/model/Document';
+import {SymbolIndex} from '../../src/language/SymbolIndex';
+import {merge} from '../../src/language/Diagnostics';
+import {languageRequest} from '../../shared/protocol/Language';
 
 const make=(...values:string[])=>new VirtualDocument(values.map((content,id):Block=>({
     id,content,kind:content==='%%'?'break':content==='md'?'text':content==='?'?'unknown':'code',
@@ -27,7 +30,6 @@ it('masks strings, escapes and comments but recognizes transpose and continuatio
     expect(lex('a="foo').string).toBe(2);
     expect(make('a','?','b').incomplete).toBe(true);
 });
-import {SymbolIndex} from '../../src/language/SymbolIndex';
 it('resolves prior assignments and isolates local variables, functions and unsupported cells',()=>{
     const index=new SymbolIndex(make('alpha=3;','%%','al','later=1;','function y = calc(x)','inside=x;','end','?','other=1;'));
     expect(index.visible(2,2).map(s=>s.name)).toEqual(['alpha','calc']);
@@ -43,8 +45,6 @@ it('checks unambiguous syntax only and skips quoted names',()=>{
     expect(i.word(3,4)).toBeUndefined();
     expect(new SymbolIndex(make('for i=1:3','a(i) = i;','end','end')).marks[0].code).toBe('extraEnd');
 });
-import {merge} from '../../src/language/Diagnostics';
-import {languageRequest} from '../../shared/protocol/Language';
 it('maps R2025a inclusive columns and clips a multi-line range at its own cell',()=>{
     const doc=make('a=1;','%%','disp("中😀"); x = ;','next=2;');
     const issue={line:3,lastLine:3,column:18,lastColumn:18,severity:'error' as const,code:'SYNER',message:'bad'};
@@ -53,4 +53,31 @@ it('maps R2025a inclusive columns and clips a multi-line range at its own cell',
     expect(result[0]).toMatchObject({id:2,offset:17,length:1});
     expect(result[1]).toMatchObject({id:2,offset:0,length:18});
     expect(languageRequest({type:'complete',line:-1,column:0,id:2,revision:1,request:0})).toBe(false);
+});
+it('keeps the closest binding and remaps its location after delete, move and undo',()=>{
+    const original=make('x=1;','md','x=2;','plot(x)');
+    const locate=(doc:VirtualDocument)=>{
+        const row=doc.row(3,0)!;
+        const match=new SymbolIndex(doc).visible(row,6).find(s=>s.name==='x');
+        return match && doc.point(match.row,match.column)?.id;
+    };
+    expect(locate(original)).toBe(2);
+    const [a,b,c,d]=original.blocks;
+    expect(locate(new VirtualDocument([c,b,a,d]))).toBe(0);
+    expect(locate(new VirtualDocument([a,b,d]))).toBe(0);
+    expect(locate(original)).toBe(2);
+    expect(locate(new VirtualDocument([d,a,b,c]))).toBeUndefined();
+});
+it('offers snippets and function hints without suggesting inside a string or line comment',()=>{
+    const index=new SymbolIndex(make('fo','pl', 'a = "fo"; % fo'));
+    expect(index.complete(0,2,[],[],{}).options.find(o=>o.type==='snippet')?.template).toContain('end');
+    expect(index.complete(1,2,[],[],{plot:'绘制曲线'}).options[0].detail).toContain('绘制曲线');
+    expect(index.complete(2,7,[],[],{}).options).toEqual([]);
+    expect(index.complete(2,14,[],[],{}).options).toEqual([]);
+});
+it('supports nested flow without confusing end indexing',()=>{
+    const index=new SymbolIndex(make('for k=1:5','if A(end)>k','y = A(1:end-1);','else','y = [];','end','end'));
+    expect(index.marks).toEqual([]);
+    expect(new SymbolIndex(make('%{','x=1;')).marks[0].code).toBe('comment');
+    expect(new SymbolIndex(make('a=(1;')).marks[0].code).toBe('bracket');
 });

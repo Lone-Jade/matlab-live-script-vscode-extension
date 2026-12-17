@@ -60,3 +60,13 @@ it('discards late results, falls back on error and never launches a runtime',asy
     expect(rpc.analyze).toHaveBeenCalledTimes(2);
     session.dispose();
 });
+it('reports bad bindings and avoids partial deep checks when a protected object is present',async()=>{
+    const {session,rpc,latest}=setup();
+    session.edited([{kind:'code',content:'a=;',id:0,controls:[{start:2,end:2,invalid:true}]},
+        {kind:'unknown',content:'',id:1}] as Block[],1,true);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(latest().items.some((i:any)=>i.code==='control')).toBe(true);
+    expect(latest().status).toBe(ui.partialCheck);
+    expect(rpc.analyze).not.toHaveBeenCalled();
+    session.dispose();
+});

@@ -119,6 +119,9 @@ try {
     assert.deepEqual(added(),[]);
     await page.mouse.up();
     await side.locator('strong[data-phase="Starting"], strong[data-phase="Running"], strong[data-phase="Error"]').waitFor();
+    assert.equal(await sliders.first().inputValue(),'5');
+    await ready();
+    console.log('First control result',await frame.locator('.live pre').allTextContents());
     await expectResult('A = 5, f = 1, beta = 0.4, phi = 0.2');
     const running=added();
     assert.ok(running.length>=2);
@@ -189,7 +192,7 @@ try {
     assert.notEqual(await hash(),before);
     console.log('Controls UI PASS',dark?'dark':'light');
 } catch(e) {
-    if (page) await page.screenshot({path:join(out,'failure-controls.png')}).catch(()=>{});
+    if (page) await page.screenshot({path:join(out,'failure-controls.png')}).catch(err=>console.error(err.message));
     console.error(e);
     await app.evaluate(({app})=>app.exit(1)).catch(()=>{});
     throw e;

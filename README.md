@@ -2,7 +2,7 @@
 
 在 VS Code 中开发 MATLAB 脚本、阅读和编辑二进制 Live Script，并用真实 MATLAB 会话执行代码。项目由 XIWEI 发起。
 
-**当前版本 v0.6.0**　支持离线阅读、编辑和受限保存，按需启动 MATLAB，运行代码块、原生分节或整个文档。新图形在对应代码块下显示，点击变量名可分页查看矩阵与表格。每份 .mlx 独立维护变量，分屏共享同一会话。普通 .m 文件仍由已有编辑器处理。
+**当前版本 v0.7.0**　新增跨块补全、跳到定义、工作区函数索引和 MATLAB 深度诊断。　支持离线阅读、编辑和受限保存，按需启动 MATLAB，运行代码块、原生分节或整个文档。新图形在对应代码块下显示，点击变量名可分页查看矩阵与表格。每份 .mlx 独立维护变量，分屏共享同一会话。普通 .m 文件仍由已有编辑器处理。
 
 扩展界面跟随 VS Code 显示语言，支持简体中文和英文，其他语言使用英文。通过命令面板的 `Configure Display Language` 切换并重启窗口。用户文档、图题、变量名及 MATLAB 输出保留原文。
 
@@ -10,7 +10,7 @@
 
 从源码构建时，在项目根目录用 Node.js 24 和 npm 依次运行 `npm ci` 和 `npm run package`。安装包不纳入 Git。已有安装包可跳过构建。
 
-在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.6.0.vsix`。安装后打开本地 .mlx 文件。离线阅读和编辑无需 Python、MATLAB 或 MathWorks 官方扩展。
+在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.7.0.vsix`。安装后打开本地 .mlx 文件。离线阅读和编辑无需 Python、MATLAB 或 MathWorks 官方扩展。
 
 如果首次冷启动时 VS Code 已经显示二进制文本提示，等窗口加载后关闭并重开文件，或在标签页右键选择“重新打开方式” → “MATLAB Live Script Editor”。更多操作见 [编辑器使用说明](resources/README.md)。
 
@@ -19,6 +19,10 @@
 ## MATLAB Runtime
 
 点击状态栏的 MATLAB 打开运行时面板。浏览文件、查看侧栏和开启控件自动运行均不会启动 MATLAB。首次执行或点击“启动 MATLAB”（Start MATLAB） 才启动独立 Python 和 MATLAB 进程。关闭最后一个文档标签将释放会话。工作目录初始为所属工作区根目录，之后保留 cd 的结果。具体环境配置和快捷键见 [运行指南](resources/README.md)。
+
+## 智能编辑
+
+输入两个字符或按 Ctrl+Space 补全，按 F12 或 Ctrl+单击跳到定义。打开工作区文件夹可检索 .m 公共函数。点击“问题”查看和定位诊断。基础分析可离线使用，已连接的 MATLAB 能检查尚未保存的代码。详情见[智能代码编辑](resources/README.md#智能代码编辑)。
 
 ## 交互控件
 
@@ -33,6 +37,7 @@
 | `npm run build` | 生成扩展、Webview 和第三方组件声明 |
 | `npm run typecheck`、`npm test` | 检查类型，运行自建样本及本机可用的 MATLAB 示例测试 |
 | `npm run test:integration` | 独立 VS Code 开发宿主中测试默认打开、分屏、重开及 .m 关联 |
+| `npm run test:smart -- --zh-cn`、`npm run test:smart -- --dark --engine` | 检查补全、问题定位、跨文件跳转，可选实测 MATLAB 深度检查 |
 | `npm run test:controls -- --zh-cn`、`npm run test:controls -- --dark` | 在独立中文浅色和英文深色窗口中检查参数、执行、绘图和保存，需本地 Engine |
 | `npm run test:ui` | 在隔离的 Windows VS Code 开发窗口检查浅色界面并保存截图 |
 | `node tests/e2e/reader.mjs --dark` | 构建完成后检查深色界面，结果保存在 test-results |
@@ -67,6 +72,8 @@
 | 简中和英文测试 | [15 v0.5 验收报告](docs/15-v0.5验收报告.md) |
 | 控件调度与原生保存 | [16 控件执行设计](docs/16-控件执行设计.md) |
 | 控件联动和往返验证 | [17 v0.6 验收报告](docs/17-v0.6验收报告.md) |
+| 补全、跳转及分析流程 | [18 智能编辑设计](docs/18-智能编辑设计.md) |
+| 智能编辑与回归测试 | [19 v0.7 验收报告](docs/19-v0.7验收报告.md) |
 
 ## 目录导览
 
