@@ -63,6 +63,9 @@ const matlabIndent = indentService.of((ctx,pos)=>{
     return Math.max(0,ctx.lineIndent(last.from)+ctx.unit*(Number(extra)-Number(out)));
 });
 
+import {useContext} from 'react';
+import {BlockState} from './Viewport';
+
 export function CodeCell({content,onChange,md=false,language,issues}:{
     language?:Context;issues?:Issue[];
     content:string; onChange?:(s:string)=>void; md?:boolean;
@@ -73,11 +76,15 @@ export function CodeCell({content,onChange,md=false,language,issues}:{
     emit.current = onChange;
     const context=useRef(language);
     context.current=language;
+    const saved=useContext(BlockState);
+    const last=useRef(content);
+    const hasIssues=useRef(false);
     const editable = !!onChange;
     const applying = useRef(false);
     useLayoutEffect(()=>{
         const editor = new EditorView({
             parent:parent.current!,doc:content,
+            selection:saved?.selection && Math.max(saved.selection.anchor,saved.selection.head)<=content.length?saved.selection:undefined,
             extensions:[
                 EditorState.phrases.of(t.cm),
                 EditorView.cspNonce.of(document.getElementById('root')!.dataset.nonce!),
@@ -89,26 +96,36 @@ export function CodeCell({content,onChange,md=false,language,issues}:{
                 language?intelligence(()=>context.current!,editable):[],
                 keymap.of([...closeBracketsKeymap,...searchKeymap,...defaultKeymap,indentWithTab]),
                 EditorView.updateListener.of(update=>{
-                    if (update.docChanged && !applying.current) emit.current?.(update.state.doc.toString());
+                    if (update.docChanged && !applying.current) emit.current?.(last.current=update.state.doc.toString());
                 })
             ]
         });
         view.current = editor;
+        last.current=content;
+        if(saved?.horizontal) editor.scrollDOM.scrollLeft=saved.horizontal;
         const remove=language && register(language.id,editor);
-        return ()=>{ remove?.(); editor.destroy(); view.current = null; };
+        return ()=>{
+            if(saved){
+                const {anchor,head}=editor.state.selection.main;
+                saved.selection={anchor,head};
+                saved.horizontal=editor.scrollDOM.scrollLeft;
+            }
+            remove?.(); editor.destroy(); view.current = null; };
     },[editable,md]);
     useLayoutEffect(()=>{
         const editor = view.current;
-        if (!editor || editor.state.doc.toString()===content) return;
+        if (!editor || last.current===content) return;
+        last.current=content;
         applying.current = true;
         try {
             editor.dispatch({changes:{from:0,to:editor.state.doc.length,insert:content},
                 selection:{anchor:Math.min(editor.state.selection.main.head,content.length)}});
         } finally { applying.current = false; }
-    });
+    },[content,editable,md]);
     useLayoutEffect(()=>{
         const v=view.current;
-        if(!v||!language) return;
+        if(!v||!language||(!issues?.length&&!hasIssues.current)) return;
+        hasIssues.current=!!issues?.length;
         const length=v.state.doc.length;
         v.dispatch(setDiagnostics(v.state,(issues??[]).filter(i=>i.offset<=length).map(i=>({
             from:i.offset,to:Math.min(i.offset+i.length,length),severity:i.severity,

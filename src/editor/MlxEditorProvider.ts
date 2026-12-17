@@ -98,7 +98,7 @@ class MlxDocument implements vscode.CustomDocument {
     private publish(origin?:string,ack?:number,reload=false) {
         if (!this.snapshot || this.closed) return;
         if (reload) this.drag=undefined;
-        const view = { ...toView(this.snapshot), blocks:this.blocks, readOnly:this.snapshot.readOnly,
+        const view = { ...toView(this.snapshot), byteLength:this.snapshot.byteLength, blocks:this.blocks, readOnly:this.snapshot.readOnly,
             copyOnly:this.writer?.copyOnly };
         this.message = { type:'document',view,revision:++this.revision,nextId:this.nextId,origin,ack };
         this.language?.edited(this.blocks,this.revision,!!this.writer);
@@ -121,6 +121,7 @@ class MlxDocument implements vscode.CustomDocument {
             }
             if (this.closed) return;
             this.writer = writer;
+            doc.byteLength=bytes.byteLength;
             this.snapshot = doc;
             this.blocks = recovery?.blocks ?? doc.blocks;
             this.saved = recovery ? undefined : this.blocks;
@@ -382,11 +383,11 @@ export class MlxEditorProvider implements vscode.CustomEditorProvider<MlxDocumen
         panel.onDidDispose(() => { this.panels.delete(panel); changes.dispose(); messages.dispose(); focus.dispose(); });
         web.html = `<!doctype html><html lang="${locale(vscode.env.language)}"><head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src ${web.cspSource} 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src ${web.cspSource} 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; script-src 'nonce-${nonce}' 'strict-dynamic'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="${asset('reader.css')}">
 <title>MATLAB Live Script Editor</title></head>
 <body><div id="root" data-nonce="${nonce}" data-panel="${panelId}">${tr('Reading Live Script…')}</div>
-<script nonce="${nonce}" src="${asset('reader.js')}"></script></body></html>`;
+<script type="module" nonce="${nonce}" src="${asset('reader.js')}"></script></body></html>`;
     }
 }

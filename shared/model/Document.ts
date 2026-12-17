@@ -46,6 +46,7 @@ export type Output =
     | { kind: 'unknown'; type: string };
 
 export interface ReaderView {
+    byteLength?: number;
     readOnly?: string;
     copyOnly?: string;
     release: string;

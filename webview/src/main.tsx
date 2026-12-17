@@ -1,3 +1,5 @@
+import {BlockState,ViewportManager,WindowBlock} from './components/Viewport';
+import {RenderCache} from './components/RenderCache';
 import {reveal,suggest} from './components/Language';
 import type {LanguageResponse,Target} from '../../shared/protocol/Language';
 type Report=Extract<LanguageResponse,{type:'issues'}>;
@@ -42,20 +44,29 @@ function Icon({ name }: { name: keyof typeof paths }) {
     return <svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
+const images=new RenderCache(6*1024*1024,16);
+function useZoom(key:string){
+    const state=React.useContext(BlockState);
+    const [zoom,set]=useState(()=>state?.zoom.get(key)??100);
+    return [zoom,(n:number)=>{state?.zoom.set(key,n);set(n);}] as const;
+}
 function Figure({ item, id, revision }: { item: Extract<Output, { kind: 'figure' }>; id: number; revision: number }) {
     const ref = useRef<HTMLDivElement>(null);
     const [uri, setUri] = useState('');
-    const [zoom, setZoom] = useState(100);
+    const [zoom, setZoom] = useZoom('saved'+id);
     const [error, setError] = useState(false);
     useEffect(() => {
+        const key=revision+':'+id;
         const receive = ({ data }: MessageEvent<Response>) => {
-            if (data.type === 'image' && data.revision === revision && data.id === id) setUri(data.uri);
+            if (data.type === 'image' && data.revision === revision && data.id === id) {images.set(key,data.uri);setUri(data.uri);}
         };
         window.addEventListener('message', receive);
         const observer = new IntersectionObserver(entries => {
             if (!uri && entries.some(item => item.isIntersecting)) {
                 observer.disconnect();
-                api.postMessage({ type: 'image', id, revision });
+                const cached=images.get(key);
+                if(cached)setUri(cached);
+                else api.postMessage({ type: 'image', id, revision });
             }
         }, { rootMargin: '500px' });
         observer.observe(ref.current!);
@@ -106,7 +117,7 @@ function Plot({plot,open}:{plot:Snapshot;open:boolean}) {
     const ref = useRef<HTMLElement>(null);
     const [uri,setUri] = useState('');
     const [failed,setFailed] = useState(false);
-    const [zoom,setZoom] = useState(100);
+    const [zoom,setZoom] = useZoom('live'+id);
     const request = (action:'load'|'show'|'save')=>api.postMessage({type:'plot',action,id});
     useEffect(()=>{
         const receive = ({data}:MessageEvent<Response>)=>{
@@ -178,6 +189,8 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
     const [editing,setEditing] = useState(-1);
     const [drag,dragging] = useState<number>();
     const codes = view.blocks.filter(b=>b.kind==='code');
+    const large=codes.length>100 || (view.byteLength??0)>1024*1024;
+    const viewport=React.useMemo(()=>large?new ViewportManager():undefined,[large]);
     const running = !!runtime && busy(runtime.phase);
     function run(scope:Scope,id=-1) {
         if (!running && !view.readOnly) api.postMessage({type:'run',scope,id,revision});
@@ -290,7 +303,11 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
                 const isCode = kind==='code';
                 if (isCode) ordinal++;
                 const action=(index:number,policy?:ControlPolicy)=>controlAction(id,index,policy);
-                return <React.Fragment key={id}>
+                const number=ordinal;
+                const estimate=(isCode?(hidden?block.controls?.length?60:1:open?80+22*block.content.split('\n').length:62):54)
+                    +block.outputIds.reduce((n,i)=>n+(view.outputs[i]?.kind==='figure'?view.outputs[i].height+70:80),0);
+                return <WindowBlock key={id} manager={viewport} initial={index<8} estimate={estimate}
+                    pin={id===active||id===editing||id===drag}>{()=><>
                     {isCode && hidden && !!block.controls?.length && <div className="compact-controls">
                         <Controls compact {...{block,send,disabled,runtime,action}}/>
                     </div>}
@@ -309,7 +326,7 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
                         {isCode ? <section className="cell">
                             <div className="bar">
                                 <button aria-expanded={open} onClick={()=>toggle(id)}><Icon name="arrow"/>MATLAB
-                                    <span className="count">{String(ordinal).padStart(2,'0')}</span></button>
+                                    <span className="count">{String(number).padStart(2,'0')}</span></button>
                                 {!open && <span className="summary">{block.content.trim().split('\n',1)[0]}</span>}
                                 {!disabled && <>
                                     <button className="run" disabled={running} title="Ctrl+Enter" onClick={()=>run('cell',id)}>▷ {t.run}</button>
@@ -337,7 +354,7 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
                     </article>}
                     {runtime?.results[id] && <Result result={runtime.results[id]} runtime={runtime}/>}
                     <Outputs ids={block.outputIds} {...{view,revision}}/>
-                </React.Fragment>;
+                </>}</WindowBlock>;
             })}
             <Outputs ids={view.unassigned} {...{view,revision}} other/>
             {view.diagnostics.map(text=><p className="hint" key={text}>{text}</p>)}

@@ -103,7 +103,7 @@ export class Writer {
                 throw Error(tr('Unverified container or signature. This document is read-only.'));
             let copyOnly:string|undefined;
             if (doc.release !== 'R2025a' || doc.blocks.some(b=>b.locked)) copyOnly = tr('This version or structure has not been verified');
-            const output = await pkg.xml(outputPath);
+            const output = doc.outputs.length || doc.regions.length ? '' : await pkg.xml(outputPath);
             const clean = /^<embeddedOutputs><metaData><evaluationState>manual<\/evaluationState><layoutState>code<\/layoutState><outputStatus>ready<\/outputStatus>(?:<splitterState><proportion>[\d.]+<\/proportion><\/splitterState>)?<\/metaData><outputArray type="array"\/><regionArray type="array"\/><\/embeddedOutputs>$/;
             if (doc.outputs.length || doc.regions.length || !clean.test(output.replace(/^<\?xml[^>]+>\s*/, '').trim()))
                 copyOnly = tr('The original contains saved results or other output settings');
