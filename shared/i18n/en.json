@@ -1,4 +1,6 @@
 {
+  "copyDiagnostic": "Copy redacted report",
+  "checkEnvironment": "Check Python, MATLAB root and Engine compatibility",
   "figure": "Figure",
   "save": "Save PNG",
   "show": "Show in MATLAB",

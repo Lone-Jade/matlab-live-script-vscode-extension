@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const { createHash } = require('node:crypto');
 const vscode = require('vscode');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const {processes:engines}=require('../platform/processes.cjs');
 const { zipSync, strToU8 } = require('fflate');
 
 exports.run = async () => {
@@ -23,9 +23,7 @@ exports.run = async () => {
         throw new Error('未找到预期编辑器 ' + JSON.stringify(active()));
     };
     const reader = () => active()?.viewType === 'matlabLiveScript.reader';
-    if (process.platform==='win32') {
-        const engines = ()=>execFileSync('tasklist.exe',['/FO','CSV','/NH'],{windowsHide:true}).toString()
-            .split('\n').filter(line=>/^"(matlab|python)\.exe"/i.test(line)).map(line=>line.split(',')[1]);
+    {
         const previous = engines();
         const template = require('../../src/mlx/package/blank.json');
         const bytes = zipSync(Object.fromEntries(Object.entries(template).map(([k,x])=>[k,strToU8(x)])));

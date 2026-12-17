@@ -4,7 +4,7 @@ import { locale, messages } from '../../shared/i18n';
 import * as vscode from 'vscode';
 import { basename, dirname, join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { detect } from '../bridge/Environment';
+import { detect, diagnosticReport } from '../bridge/Environment';
 import { diagnose, PythonBridge } from '../bridge/PythonBridge';
 import { Runtime } from './Runtime';
 import { busy, type RuntimeState } from '../../shared/protocol/Runtime';
@@ -56,11 +56,18 @@ export class RuntimeManager {
                 }
             }),
             vscode.commands.registerCommand('matlabLiveScript.diagnose',async()=>{
+                if(!vscode.workspace.isTrusted){
+                    void vscode.window.showErrorMessage(tr('Use MATLAB in a trusted workspace.'));
+                    return;
+                }
+                let report;
                 try {
-                    const d = await diagnose(this.folder,this.environment());
-                    void vscode.window.showInformationMessage(
-                        'MATLAB '+d.release+' · Engine '+d.engine+' · Python '+d.version+' · '+d.python+' · '+d.root);
-                } catch(e) { void vscode.window.showErrorMessage(String(e)); }
+                    report=diagnosticReport(await diagnose(this.folder,this.environment()));
+                } catch {
+                    report=this.t.checkEnvironment+' · '+diagnosticReport();
+                }
+                const selected=await vscode.window.showInformationMessage(report,this.t.copyDiagnostic);
+                if(selected===this.t.copyDiagnostic)await vscode.env.clipboard.writeText(report);
             })
         );
     }

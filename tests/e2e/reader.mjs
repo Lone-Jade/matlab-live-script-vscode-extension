@@ -1,4 +1,4 @@
-import { language } from './language.mjs';
+import { language,extensionArgs } from './language.mjs';
 import '../environment.mjs';
 import { execFileSync } from 'node:child_process';
 import { _electron as electron } from 'playwright-core';
@@ -31,8 +31,7 @@ await writeFile(join(profile, 'User/settings.json'), JSON.stringify({
 }));
 delete process.env.ELECTRON_RUN_AS_NODE;
 const app = await electron.launch({ executablePath, timeout: 30000, args: [
-    '--user-data-dir=' + profile, '--extensions-dir=' + join(profile,'extensions'),
-    '--extensionDevelopmentPath=' + process.cwd(),
+    '--user-data-dir=' + profile, ...extensionArgs(profile),
     '--skip-welcome','--skip-release-notes','--disable-updates','--disable-telemetry',
     '--locale='+locale, '--new-window'
 ] });

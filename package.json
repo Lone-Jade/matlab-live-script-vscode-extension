@@ -3,7 +3,7 @@
   "displayName": "%displayName%",
   "publisher": "xiwei",
   "description": "%description%",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "license": "UNLICENSED",
   "engines": {
@@ -101,6 +101,13 @@
     }
   },
   "scripts": {
+    "benchmark": "node scripts/benchmark.mjs",
+    "test:offline": "node scripts/offline.mjs",
+    "test:installed": "node tests/installed/run.mjs",
+    "test:platform": "vitest run tests/platform",
+    "audit:release": "node scripts/audit-release.mjs",
+    "verify:vsix": "node scripts/verify-vsix.mjs",
+    "ci": "npm run test:offline && npm run test:platform && npm run package && npm run verify:vsix && npm run audit:release",
     "build": "node scripts/build.mjs",
     "watch": "node scripts/build.mjs --watch",
     "typecheck": "tsc --noEmit",

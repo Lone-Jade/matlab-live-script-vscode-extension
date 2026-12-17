@@ -1,5 +1,7 @@
 # MATLAB Live Script Editor
 
+v0.9.0 · 大文档按视口加载编辑器和图形。公式首次显示时加载本地 MathJax。环境诊断可手动复制脱敏报告。
+
 在 Microsoft VS Code 桌面版离线阅读和编辑 MATLAB Live Script（.mlx）。阅读、编辑和保存无需安装 Python 或 MATLAB。运行需要本地 MATLAB 和匹配的 MATLAB Engine for Python。普通 .m 文件仍由原来的编辑器处理。
 
 ## 显示语言

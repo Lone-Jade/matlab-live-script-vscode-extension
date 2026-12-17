@@ -1,4 +1,4 @@
-import { language } from './language.mjs';
+import { language,extensionArgs } from './language.mjs';
 import '../environment.mjs';
 import { execFileSync } from 'node:child_process';
 import { _electron as electron } from 'playwright-core';
@@ -10,8 +10,7 @@ import { createHash } from 'node:crypto';
 const { MATLAB_ROOT, VSCODE_EXECUTABLE: executablePath } = process.env;
 if (!MATLAB_ROOT || !executablePath) throw new Error('界面测试需要设置 MATLAB_ROOT 和 VSCODE_EXECUTABLE');
 import { unzipSync, zipSync } from 'fflate';
-const processes = ()=>execFileSync('tasklist.exe',['/FO','CSV','/NH'],{windowsHide:true}).toString()
-    .split('\n').filter(line=>/^"(matlab|python)\.exe"/i.test(line)).map(line=>line.split(',')[1]);
+import {processes} from '../platform/processes.cjs';
 const baseline = processes();
 const added = ()=>processes().filter(id=>!baseline.includes(id));
 const out = resolve('test-results');
@@ -50,8 +49,7 @@ await writeFile(join(profile, 'User/settings.json'), JSON.stringify({
 }));
 delete process.env.ELECTRON_RUN_AS_NODE;
 const app = await electron.launch({ executablePath, timeout: 30000, args: [
-    '--user-data-dir=' + profile, '--extensions-dir=' + join(profile,'extensions'),
-    '--extensionDevelopmentPath=' + process.cwd(),
+    '--user-data-dir=' + profile, ...extensionArgs(profile),
     '--skip-welcome','--skip-release-notes','--disable-updates','--disable-telemetry',
     '--locale='+locale, '--new-window'
 ] });

@@ -1,4 +1,6 @@
 {
+  "copyDiagnostic": "复制脱敏报告",
+  "checkEnvironment": "请检查 Python、MATLAB 根目录及 Engine 版本匹配情况",
   "figure": "图窗",
   "save": "保存 PNG",
   "show": "打开原生图窗",
