@@ -18,6 +18,7 @@ export class LanguageSession {
     private revision=-1;
     private blocks:Block[]=[];
     private index?:SymbolIndex;
+    private readonly lexed=new Map<string,import('./VirtualDocument').Lexed>();
     private timer?:ReturnType<typeof setTimeout>;
     private deepTimer?:ReturnType<typeof setTimeout>;
     private active=false;
@@ -26,7 +27,7 @@ export class LanguageSession {
     constructor(private services:LanguageServices,private uri:vscode.Uri,
         private runtime:Runtime|undefined,private broadcast:(m:LanguageResponse)=>void) {}
 
-    private symbols(){return this.index??=new SymbolIndex(new VirtualDocument(this.blocks));}
+    private symbols(){return this.index??=new SymbolIndex(new VirtualDocument(this.blocks),this.lexed);}
 
     edited(blocks:Block[],revision:number,writable:boolean) {
         this.writable=writable;
@@ -130,10 +131,7 @@ export class LanguageSession {
         if(m.type==='complete'){
             const variables=this.runtime?.state.variables.map(v=>v.name)??[];
             // A large cold workspace scan must not stall local suggestions.
-            const entries=await Promise.race([
-                this.services.workspace.entries().catch(()=>[]),
-                new Promise<[]>(resolve=>setTimeout(()=>resolve([]),40))
-            ]);
+            const entries=this.services.workspace.cached();
             if(current()) send({type:'suggest',revision,request,...index.complete(row,column,variables,
                 entries.map(f=>f.name),ui)});
         } else {

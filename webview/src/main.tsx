@@ -13,7 +13,7 @@ import { Markdown } from './components/Markdown';
 import React, { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Block, Output, ReaderView } from '../../shared/model/Document';
-import type { Request, Response } from '../../shared/protocol/EditorMessages';
+import {patchAction,type Request,type Response} from '../../shared/protocol/EditorMessages';
 import { CodeCell } from './components/CodeCell';
 import './styles/reader.css';
 
@@ -374,13 +374,37 @@ function App() {
     const [notice,setNotice] = useState('');
     const [copied,setCopied] = useState(-1);
     useEffect(()=>{
-        let timer:number;
+        let timer:number,confirmed=-1;
+        const panel=document.getElementById('root')!.dataset.panel!;
+        function recover(){
+            confirmed=-1;
+            pending.current=undefined;
+            current.current=undefined;
+            api.postMessage({type:'ready'});
+        }
         function receive({data}:MessageEvent<Response>) {
             if(data.type==='suggest') suggest(data);
             else if(data.type==='issues'){if(data.revision===current.current?.revision) setReport(data);}
             else if(data.type==='jump'){if(data.revision===current.current?.revision) setJump(data.target);}
             else if (data.type==='runtime') setRuntime(data.state);
+            else if(data.type==='patch'){
+                const d=current.current;
+                if(!d)return;
+                const action=patchAction(data,confirmed,d.revision,panel,pending.current);
+                if(action==='reload')return recover();
+                confirmed=data.revision;
+                if(action==='ack'){
+                    if(pending.current===data.ack)pending.current=undefined;
+                    return;
+                }
+                try {
+                    const blocks=applyEdit(d.view.blocks,data.edit,d.nextId);
+                    current.current={...d,revision:data.revision,view:{...d.view,blocks}};
+                    setDoc(current.current);
+                } catch {recover();}
+            }
             else if (data.type==='document') {
+                confirmed=data.revision;
                 if (data.origin===document.getElementById('root')!.dataset.panel && data.ack!=null &&
                     data.ack<sequence.current && data.revision<(current.current?.revision ?? 0)) return;
                 pending.current = undefined;

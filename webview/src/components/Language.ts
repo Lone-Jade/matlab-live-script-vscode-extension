@@ -34,7 +34,7 @@ export function intelligence(get:()=>Context,editable:boolean){
             e.preventDefault();
             return go(view,pos);
         }}),
-        editable?autocompletion({activateOnTypingDelay:40,interactionDelay:0,override:[ctx=>{
+        editable?autocompletion({activateOnTypingDelay:12,interactionDelay:0,override:[ctx=>{
             if(!ctx.explicit && !ctx.matchBefore(/[A-Za-z]\w+$/)) return null;
             const {id,revision,send}=get(),line=ctx.state.doc.lineAt(ctx.pos),request=++sequence;
             return new Promise<CompletionResult|null>(resolve=>{

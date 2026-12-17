@@ -99,6 +99,8 @@ it('宿主处理撤销、重做、冲突、热退出恢复和还原',async()=>{
     expect(change).toHaveBeenCalledTimes(1);
     const content = ()=>send.mock.calls.filter(([m])=>m.type==='document').at(-1)![0].view.blocks[0].content;
     expect(content()).toBe('x = 42;');
+    const wire=doc.wire(send.mock.calls.filter(([m])=>m.type==='document').at(-1)![0]);
+    expect(wire).toEqual({type:'patch',base:1,revision:2,origin:'panel',ack:1,edit:edit.edit});
     await doc.receive(edit,send,'stale');
     await doc.receive({...edit,revision:2,parent:1,sequence:2},send,'stale');
     expect(change).toHaveBeenCalledTimes(1);

@@ -1,15 +1,15 @@
 import {expect,it,vi} from 'vitest';
 import {exportedFunction,WorkspaceIndex} from '../../src/language/WorkspaceIndex';
 
-const state=vi.hoisted(()=>({text:'function f(x)',dirty:()=>{},found:true,trusted:true}));
+const state=vi.hoisted(()=>({changes:(_uri:any)=>{},scans:0,text:'function f(x)',dirty:()=>{},found:true,trusted:true}));
 vi.mock('vscode',()=>{
     const event=()=>({dispose(){}});
     return {FileType:{SymbolicLink:64},workspace:{
         get isTrusted(){return state.trusted;},workspaceFolders:[{}],
-        createFileSystemWatcher:()=>({onDidCreate:event,onDidDelete:event,onDidChange:event,dispose(){}}),
+        createFileSystemWatcher:()=>({onDidCreate:event,onDidDelete:event,onDidChange:(fn:any)=>{state.changes=fn;return event();},dispose(){}}),
         onDidCloseTextDocument:event,onDidChangeTextDocument:event,onDidChangeConfiguration:event,
         onDidChangeWorkspaceFolders:(cb:()=>void)=>{state.dirty=cb;return event();},
-        findFiles:async()=>state.found?[{scheme:'file',toString:()=>'f.m'}]:[],
+        getWorkspaceFolder:()=>({}),findFiles:async()=> (++state.scans && state.found)?[{scheme:'file',toString:()=>'f.m'}]:[],
         textDocuments:[{uri:'f.m',getText:()=>state.text}],asRelativePath:()=>'f.m',
         fs:{stat:async()=>({size:100,type:1})}
     }};
@@ -24,7 +24,11 @@ it('indexes public primary functions only, including packages and BOM comments',
 it('refreshes on workspace changes, uses open buffers and respects trust',async()=>{
     const index=new WorkspaceIndex();
     expect(await index.entries()).toHaveLength(1);
-    state.text='script=2;';state.dirty();
+    state.text='script=2;';
+    state.changes({scheme:'file',toString:()=>'f.m'});
+    expect(await index.entries()).toHaveLength(0);
+    expect(state.scans).toBe(1);
+    state.dirty();
     expect(await index.entries()).toHaveLength(0);
     state.text='function f';state.dirty();
     expect(await index.entries()).toHaveLength(1);

@@ -41,7 +41,7 @@ class MlxDocument implements vscode.CustomDocument {
     private revision = 0;
     private nextId = 0;
     private closed = false;
-    private message?: Response;
+    private message?: Extract<Response,{type:'document'}|{type:'notice'|'error'}>;
     private blocks:Block[] = [];
     private saved?:Block[];
     private writing = false;
@@ -95,12 +95,19 @@ class MlxDocument implements vscode.CustomDocument {
         if(services) this.language=new LanguageSession(services,uri,this.runtime,m=>this.updates.fire(m));
     }
 
-    private publish(origin?:string,ack?:number,reload=false) {
+    private readonly patches=new WeakMap<Response,Response>();
+    wire(message:Response){return this.patches.get(message)??message;}
+
+    private publish(origin?:string,ack?:number,reload=false,edit?:Edit) {
         if (!this.snapshot || this.closed) return;
         if (reload) this.drag=undefined;
         const view = { ...toView(this.snapshot), byteLength:this.snapshot.byteLength, blocks:this.blocks, readOnly:this.snapshot.readOnly,
             copyOnly:this.writer?.copyOnly };
         this.message = { type:'document',view,revision:++this.revision,nextId:this.nextId,origin,ack };
+        if(edit?.op==='change' && origin && ack!==undefined){
+            this.patches.set(this.message,{type:'patch',base:this.revision-1,revision:this.revision,
+                origin,ack,edit:{op:'change',id:edit.id,text:edit.text}});
+        }
         this.language?.edited(this.blocks,this.revision,!!this.writer);
         this.runtime?.edited(this.revision,reload,this.blocks);
         this.updates.fire(this.message);
@@ -316,7 +323,7 @@ class MlxDocument implements vscode.CustomDocument {
                     this.emit({document:this,label:tr('Edit Live Script'),undo:()=>restore(before,prior),
                         redo:()=>restore(history.after,policies)});
                 }
-                this.publish(origin,input.sequence);
+                this.publish(origin,input.sequence,false,edit);
                 if (edit.op==='control') this.schedule(edit,before);
             } catch (error) {
                 if (this.message) send({...this.message, ...{origin:undefined,ack:undefined}});
@@ -376,7 +383,7 @@ export class MlxEditorProvider implements vscode.CustomEditorProvider<MlxDocumen
         const nonce = randomBytes(24).toString('base64');
         const panelId = randomBytes(12).toString('hex');
         const send = (message: Response) => { void web.postMessage(message); };
-        const changes = doc.onChange(send);
+        const changes = doc.onChange(message=>send(doc.wire(message)));
         const messages = web.onDidReceiveMessage(input => doc.receive(input, send, panelId));
         const focus = panel.onDidChangeViewState(()=>this.manager?.render());
         this.panels.set(panel,doc);

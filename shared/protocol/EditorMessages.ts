@@ -8,7 +8,20 @@ export type Request = LanguageRequest
     | { type: 'ready' | 'refresh' | 'saveCopy' }
     | { type: 'edit'; revision:number; edit:Edit; sequence:number; parent?:number }
     | { type: 'image' | 'copy'; id: number; revision: number };
-export type Response = LanguageResponse
+export interface DocumentPatch {
+    type:'patch';
+    base:number;
+    revision:number;
+    origin:string;
+    ack:number;
+    edit:Extract<Edit,{op:'change'}>;
+}
+export function patchAction(p:DocumentPatch,confirmed:number,current:number,panel:string,pending?:number){
+    if(p.base!==confirmed||p.revision!==confirmed+1)return 'reload';
+    if(p.origin!==panel)return current===confirmed && pending===undefined?'apply':'reload';
+    return pending!==undefined && p.ack===pending-(current-p.revision) && current>=p.revision?'ack':'reload';
+}
+export type Response = LanguageResponse | DocumentPatch
     | { type:'plot'; id:string; uri:string }
     | { type:'runtime'; state:RuntimeState }
     | { type: 'document'; view: ReaderView; revision: number; nextId:number; ack?:number; origin?:string }

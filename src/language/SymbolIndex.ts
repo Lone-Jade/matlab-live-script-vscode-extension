@@ -18,7 +18,7 @@ export class SymbolIndex {
     readonly lines:Lexed[]=[];
     readonly scopes:number[]=[];
     readonly marks:Mark[]=[];
-    constructor(readonly doc:VirtualDocument) {
+    constructor(readonly doc:VirtualDocument,cache=new Map<string,Lexed>()) {
         const braces:Mark[]=[],blocks:Mark[]=[];
         let comment:Mark|undefined,scope=0;
         for (const [row,r] of doc.rows.entries()) {
@@ -26,7 +26,10 @@ export class SymbolIndex {
                 braces.length=blocks.length=0;
                 scope=0; comment=undefined;
             }
-            const l=lex(r.text,!!comment);
+            const key=(comment?'1':'0')+r.text;
+            const l=cache.get(key)??lex(r.text,!!comment);
+            if(cache.size>=4096)cache.clear();
+            if(key.length<=1024)cache.set(key,l);
             this.lines.push(l);
             const mark=(column:number,code:string,length=1)=>({row,column,code,length});
             if(l.comment && !comment) comment=mark(r.text.indexOf('%'),'comment',2);
