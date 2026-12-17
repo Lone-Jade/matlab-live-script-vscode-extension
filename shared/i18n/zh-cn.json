@@ -196,6 +196,8 @@
   "checking": "检查中…",
   "waiting": "等待检查",
   "analyzed": "MATLAB 已检查",
+  "partialCheck": "含受保护对象，仅离线检查",
+  "checkLimit": "代码超过 4 MB，仅离线检查",
   "fallback": "深度检查不可用 · 仅离线检查",
   "comment": "块注释未闭合",
   "literal": "字符串未闭合",

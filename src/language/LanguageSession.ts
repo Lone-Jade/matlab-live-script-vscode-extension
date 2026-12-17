@@ -1,3 +1,4 @@
+import {merge} from './Diagnostics';
 import * as vscode from 'vscode';
 import {ui} from '../../shared/i18n';
 import type {Block} from '../../shared/model/Document';
@@ -18,19 +19,28 @@ export class LanguageSession {
     private blocks:Block[]=[];
     private index?:SymbolIndex;
     private timer?:ReturnType<typeof setTimeout>;
+    private deepTimer?:ReturnType<typeof setTimeout>;
+    private active=false;
+    private writable=false;
     private report?:Extract<LanguageResponse,{type:'issues'}>;
     constructor(private services:LanguageServices,private uri:vscode.Uri,
         private runtime:Runtime|undefined,private broadcast:(m:LanguageResponse)=>void) {}
 
     private symbols(){return this.index??=new SymbolIndex(new VirtualDocument(this.blocks));}
 
-    edited(blocks:Block[],revision:number) {
+    edited(blocks:Block[],revision:number,writable:boolean) {
+        this.writable=writable;
+        clearTimeout(this.deepTimer);
         clearTimeout(this.timer);
         this.revision=revision;
         this.blocks=blocks;
         this.index=this.report=undefined;
         this.services.diagnostics.delete(this.uri);
-        this.timer=setTimeout(()=>this.check(),300);
+        this.timer=setTimeout(()=>this.publish(this.basic(),ui.basic),300);
+        if(writable){
+            if(revision>1) void this.services.workspace.entries().catch(()=>[]);
+            this.deepTimer=setTimeout(()=>void this.check(),1000);
+        }
     }
 
     ready(send:(m:LanguageResponse)=>void){
@@ -57,8 +67,37 @@ export class LanguageSession {
         return items;
     }
 
-    private check(){
-        this.publish(this.basic(),ui.basic);
+    private async check(){
+        const r=this.runtime;
+        if(!r || !this.writable || !vscode.workspace.isTrusted ||
+            ['Not Started','Disconnected','Error','Stopping'].includes(r.state.phase)){
+            this.publish(this.basic(),ui.basic);
+            return;
+        }
+        const {doc}=this.symbols();
+        if(!doc.source.trim()){this.publish(this.basic(),ui.basic);return;}
+        if(doc.incomplete || Buffer.byteLength(doc.source)>4*1024*1024) {
+            this.publish(this.basic(),doc.incomplete?ui.partialCheck:ui.checkLimit);
+            return;
+        }
+        // Yield to any queued control gesture or currently executing block.
+        if(this.active||!r.canAnalyze){
+            if(this.report?.status!==ui.waiting) this.publish(this.basic(),ui.waiting);
+            this.deepTimer=setTimeout(()=>void this.check(),200);
+            return;
+        }
+        const revision=this.revision;
+        this.active=true;
+        this.publish(this.basic(),ui.checking);
+        try {
+            const items=await r.analyze(doc.source);
+            if(this.revision!==revision) return;
+            if(items) this.publish(merge(doc,this.basic(),items),ui.analyzed);
+            else this.publish(this.basic(),ui.basic);
+        } catch(e) {
+            const reason=e instanceof Error ? e.message.split('\n')[0].slice(0,160):'';
+            if(this.revision===revision) this.publish(this.basic(),reason?ui.fallback+' · '+reason:ui.fallback);
+        } finally {this.active=false;}
     }
 
     private publish(items:Issue[],status:string) {
@@ -79,16 +118,24 @@ export class LanguageSession {
     async receive(m:LanguageRequest,send:(m:LanguageResponse)=>void){
         const current=()=>m.revision===this.revision;
         if(!current()) return;
-        if(m.type==='check') {clearTimeout(this.timer);this.check();return;}
+        if(m.type==='check') {
+            clearTimeout(this.timer);clearTimeout(this.deepTimer);
+            if(this.report?.status!==ui.checking) await this.check();
+            return;
+        }
         const {id,line,column,request,revision}=m;
         const index=this.symbols();
         const row=index.doc.row(id,line);
         if(row===undefined || !index.doc.point(row,column)) return;
         if(m.type==='complete'){
             const variables=this.runtime?.state.variables.map(v=>v.name)??[];
-            const entries=await this.services.workspace.entries().catch(()=>[]);
+            // A large cold workspace scan must not stall local suggestions.
+            const entries=await Promise.race([
+                this.services.workspace.entries().catch(()=>[]),
+                new Promise<[]>(resolve=>setTimeout(()=>resolve([]),40))
+            ]);
             if(current()) send({type:'suggest',revision,request,...index.complete(row,column,variables,
-                entries.map(f=>f.name),ui as unknown as Record<string,string>)});
+                entries.map(f=>f.name),ui)});
         } else {
             const name=index.word(row,column)?.name;
             if(!name) return;
@@ -101,6 +148,7 @@ export class LanguageSession {
     }
     dispose(){
         clearTimeout(this.timer);
+        clearTimeout(this.deepTimer);
         this.revision=-1;
         this.services.diagnostics.delete(this.uri);
     }

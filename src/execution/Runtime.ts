@@ -1,3 +1,4 @@
+import type {AnalyzerItem} from '../language/Diagnostics';
 import { ControlScheduler } from './ControlScheduler';
 import type { ExecutionOrigin } from '../../shared/protocol/Runtime';
 import { keyOf, type ControlPolicy } from '../../shared/model/ControlPolicy';
@@ -113,6 +114,19 @@ export class Runtime {
             }
         }
         this.update({results});
+    }
+
+    get canAnalyze(){
+        return !!this.bridge && this.state.phase==='Ready' && !this.refreshing &&
+            !this.shuttingDown && !this.state.pendingControl && !this.state.origin;
+    }
+
+    // The bridge serializes calls. Never start an Engine for a diagnostic.
+    async analyze(source:string) {
+        if (!this.canAnalyze || !this.bridge) return;
+        const bridge=this.bridge;
+        const items=await bridge.call<AnalyzerItem[]>('analyzeCode',{source});
+        if(this.bridge===bridge) return items;
     }
 
     async page(name:string,row:number,col:number) {

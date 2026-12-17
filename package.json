@@ -103,6 +103,7 @@
     "test:integration": "npm run build && node tests/integration/run.mjs",
     "test:ui": "npm run build && node tests/e2e/reader.mjs",
     "package": "npm run typecheck && npm run build && vsce package --no-dependencies --readme-path resources/README.md --changelog-path resources/CHANGELOG.md --allow-missing-repository --skip-license",
+    "test:smart": "npm run build && node tests/e2e/smart.mjs",
     "test:controls": "npm run build && node tests/e2e/controls.mjs",
     "test:output": "npm run build && node tests/e2e/output.mjs",
     "test:runtime": "npm run build && node tests/e2e/runtime.mjs"

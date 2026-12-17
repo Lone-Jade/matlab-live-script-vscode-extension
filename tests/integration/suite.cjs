@@ -42,6 +42,18 @@ exports.run = async () => {
         await new Promise(resolve=>setTimeout(resolve,1200));
         assert.deepEqual(engines().filter(id=>!previous.includes(id)),[]);
         console.log('Lazy start PASS: 10 documents and Runtime view, no new Python or MATLAB process');
+        const broken=vscode.Uri.file(path.join(folder,'broken.mlx'));
+        const xml='matlab/document.xml';
+        const invalid={...template,[xml]:template[xml].replace('<![CDATA[]]>','<![CDATA[a=1;\nb = ;]]>')};
+        fs.writeFileSync(broken.fsPath,zipSync(Object.fromEntries(Object.entries(invalid).map(([k,x])=>[k,strToU8(x)]))));
+        await vscode.commands.executeCommand('vscode.openWith',broken,'matlabLiveScript.reader',{preview:false});
+        const problems=()=>vscode.languages.getDiagnostics(broken).filter(i=>i.source==='MLX');
+        await waitFor(()=>problems().length===1);
+        assert.equal(problems()[0].range.start.line,1);
+        assert.equal(problems()[0].range.start.character,2);
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        await waitFor(()=>!problems().length);
+        console.log('Native diagnostics PASS: MLX URI, position, disposal');
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     }
     await vscode.commands.executeCommand('vscode.open', uri);

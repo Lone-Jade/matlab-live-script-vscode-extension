@@ -15,6 +15,7 @@
 !matlab/+mlxbridge/figures.m
 !package.nls*.json
 !matlab/+mlxbridge/page.m
+!matlab/+mlxbridge/analyze.m
 !resources/data.js
 !resources/data.css
 !l10n/bundle.l10n*.json

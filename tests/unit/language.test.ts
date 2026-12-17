@@ -43,3 +43,14 @@ it('checks unambiguous syntax only and skips quoted names',()=>{
     expect(i.word(3,4)).toBeUndefined();
     expect(new SymbolIndex(make('for i=1:3','a(i) = i;','end','end')).marks[0].code).toBe('extraEnd');
 });
+import {merge} from '../../src/language/Diagnostics';
+import {languageRequest} from '../../shared/protocol/Language';
+it('maps R2025a inclusive columns and clips a multi-line range at its own cell',()=>{
+    const doc=make('a=1;','%%','disp("中😀"); x = ;','next=2;');
+    const issue={line:3,lastLine:3,column:18,lastColumn:18,severity:'error' as const,code:'SYNER',message:'bad'};
+    const result=merge(doc,[],[issue,{...issue,line:2},{...issue,column:1,lastColumn:4,lastLine:4}]);
+    expect(result).toHaveLength(2);
+    expect(result[0]).toMatchObject({id:2,offset:17,length:1});
+    expect(result[1]).toMatchObject({id:2,offset:0,length:18});
+    expect(languageRequest({type:'complete',line:-1,column:0,id:2,revision:1,request:0})).toBe(false);
+});

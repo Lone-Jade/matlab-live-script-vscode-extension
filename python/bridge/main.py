@@ -6,6 +6,7 @@ from pathlib import Path
 from queue import Empty, Queue
 import sys
 import threading
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from environment import BridgeError, inspect_environment
@@ -93,6 +94,17 @@ def page(eng, args):
     return json.loads(eng.feval("mlxbridge.page", name, float(row), float(col), nargout=1))
 
 
+def analyze_code(eng, source):
+    if not isinstance(source, str) or len(source.encode("utf-8")) > 4 * 1024**2:
+        raise BridgeError("limit")
+    with TemporaryDirectory(dir=sys.argv[1], prefix="analysis-") as folder:
+        file = Path(folder) / "MlxAnalysis.m"
+        file.write_text(source, encoding="utf-8", newline="\n")
+        result = eng.feval("mlxbridge.analyze", str(file), nargout=1,
+                           stdout=Output(), stderr=Output())
+        return json.loads(result)
+
+
 def serve():
     queue = Queue()
     threading.Thread(target=read_requests, args=(queue,), daemon=True).start()
@@ -164,6 +176,8 @@ def serve():
                     active = req
                 elif method == "showFigure":
                     reply(req, figures.show(args["key"]))
+                elif method == "analyzeCode":
+                    reply(req, analyze_code(eng, args["source"]))
                 elif method == "page":
                     reply(req, page(eng, args))
                 elif method == "getWorkspace":

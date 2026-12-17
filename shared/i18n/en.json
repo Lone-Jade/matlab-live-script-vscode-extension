@@ -196,6 +196,8 @@
   "checking": "Checking…",
   "waiting": "Check pending",
   "analyzed": "MATLAB checked",
+  "partialCheck": "Protected objects · offline checks only",
+  "checkLimit": "Code exceeds 4 MB · offline checks only",
   "fallback": "Deep check unavailable · offline checks only",
   "comment": "Unclosed block comment",
   "literal": "Unclosed string",

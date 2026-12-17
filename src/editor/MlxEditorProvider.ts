@@ -99,7 +99,7 @@ class MlxDocument implements vscode.CustomDocument {
         const view = { ...toView(this.snapshot), blocks:this.blocks, readOnly:this.snapshot.readOnly,
             copyOnly:this.writer?.copyOnly };
         this.message = { type:'document',view,revision:++this.revision,nextId:this.nextId,origin,ack };
-        this.language?.edited(this.blocks,this.revision);
+        this.language?.edited(this.blocks,this.revision,!!this.writer);
         this.runtime?.edited(this.revision,reload,this.blocks);
         this.updates.fire(this.message);
     }

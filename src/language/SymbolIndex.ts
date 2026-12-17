@@ -45,19 +45,25 @@ export class SymbolIndex {
                     if(m.index!==col && m[0]!=='function') add(m[0],m.index);
             }
             this.scopes[row]=scope;
+            let boundary=0;
             for (const m of source.matchAll(/[a-zA-Z]\w*|[()[\]{};,]/g)) {
                 const word=m[0],i=m.index;
+                if(word===';'||word===','){boundary=i+1;continue;}
                 if('([{'.includes(word)) braces.push(mark(i,word));
                 else if(')]}'.includes(word)) {
                     const open=braces.pop();
-                    if(open?.code!=='([{'[')]}'.indexOf(word)]) this.marks.push(mark(i,'bracket'));
-                } else if(!braces.length && /(?:^|[,;])\s*$/.test(source.slice(0,i))) {
+                    const expected='([{'.charAt(')]}'.indexOf(word));
+                    if(open?.code!==expected) this.marks.push(mark(i,'bracket'));
+                } else if(!braces.length && (starts.has(word)||word==='end'||word==='function'||word==='arguments') && !source.slice(boundary,i).trim()) {
                     if(starts.has(word)||word==='function'||(word==='arguments'&&scope && !/^\s*=/.test(source.slice(i+word.length)))) {
                         blocks.push(mark(i,word,word.length));
                     } else if(word==='end') {
                         const block=blocks.pop();
                         if(!block) this.marks.push(mark(i,'extraEnd',3));
-                        if(block?.code==='function') scope=0;
+                        if(block?.code==='function'){
+                            const outer=[...blocks].reverse().find(b=>b.code==='function');
+                            scope=outer?outer.row+1:0;
+                        }
                     }
                 }
             }
@@ -93,7 +99,7 @@ export class SymbolIndex {
         return vars.reverse().concat(fns);
     }
 
-    complete(row:number,column:number,variables:string[],files:string[],details:Record<string,string>) {
+    complete(row:number,column:number,variables:string[],files:string[],details:Record<string,unknown>) {
         const word=this.word(row,column);
         const options:Suggestion[]=[];
         if(!word) return {from:column,options};
@@ -109,7 +115,7 @@ export class SymbolIndex {
         for(const f of files) add(f,'function','.m');
         for(const signature of signatures) {
             const name=signature.split('(')[0];
-            add(name,'function',signature+' · '+details[name]);
+            add(name,'function',details[name]?signature+' · '+details[name]:signature);
         }
         for(const f of builtins) add(f,'function','MATLAB');
         for(const k of keywords) add(k,'keyword');

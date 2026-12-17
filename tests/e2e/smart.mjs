@@ -83,11 +83,19 @@ try {
     await content.click();
     await press('Control+End');await press('Enter');
     await page.keyboard.insertText('samples = s');
-    const begin=performance.now();
+    const elapsed=frame.evaluate(()=>new Promise(resolve=>{
+        const start=performance.now();
+        const observer=new MutationObserver(()=>{
+            if(document.querySelector('.cm-completionLabel')){
+                observer.disconnect();resolve(Math.round(performance.now()-start));
+            }
+        });
+        observer.observe(document.body,{subtree:true,childList:true});
+    }));
     await press('i');
     const option=frame.locator('.cm-completionLabel').filter({hasText:'signalTime'});
     await option.waitFor();
-    console.log('Visible completion (including Playwright polling)',Math.round(performance.now()-begin),'ms');
+    console.log('DOM completion after two characters',await elapsed,'ms');
     await page.keyboard.type('gna',{delay:45});
     await option.waitFor();
     await capture('smart');
@@ -104,6 +112,7 @@ try {
     await problem.waitFor();
     await frame.locator('.cm-lintRange-error').first().waitFor();
     await capture('smart-issues');
+    assert.deepEqual(added(),[]);
     await frame.getByText(t.hideCode,{exact:true}).click();
     await problem.click();
     await content.waitFor();
@@ -121,12 +130,60 @@ try {
     await page.locator('.tab').filter({hasText:'dampedWave.m'}).first().waitFor();
     assert.deepEqual(added(),[]);
     assert.equal(await hash(),before);
+    if(process.argv.includes('--engine')){
+        const tab=page.locator('.tab').filter({hasText:'SmartEditingDemo.mlx'}).first();
+        await tab.click();
+        // Switching back from .m can cause VS Code to recreate the Webview.
+        let frame;
+        for(let n=0;n<50&&!frame;n++){
+            await page.waitForTimeout(150);
+            for(const f of page.frames()){
+                if(await f.locator('main .cell').count().catch(()=>0)===2){frame=f; break;}
+            }
+        }
+        assert.ok(frame);
+        const cells=frame.locator('.cell');
+        const content=cells.last().locator('.cm-content');
+        await content.click();
+        await press('Control+End');await press('Home');await press('Shift+End');
+        await page.keyboard.insertText('broken = ;');
+        await frame.locator('.check').click();
+        await frame.locator('.problems button').filter({hasText:t.assignment}).waitFor();
+        await page.locator('.statusbar-item').filter({hasText:'MATLAB'}).first().click();
+        let side;
+        for(let n=0;n<50&&!side;n++) {
+            for(const f of page.frames()) if(await f.locator('strong[data-phase]').count().catch(()=>0)){side=f;break;}
+            await page.waitForTimeout(150);
+        }
+        assert.ok(side);
+        await cells.first().locator('button.run').click();
+        await side.locator('strong[data-phase="Ready"]').waitFor({timeout:180000});
+        await frame.locator('.check').click();
+        const checked=frame.locator('.problems small').filter({hasText:t.analyzed}).first();
+        await checked.waitFor({timeout:90000});
+        await frame.locator('.problems button[data-severity=error]').first().waitFor();
+        await capture('smart-engine');
+        await content.click();
+        await press('Control+End');await press('Enter');
+        await page.keyboard.insertText('other = ;');
+        await frame.locator('.problems button').filter({hasText:'SYNER'}).nth(1).waitFor({timeout:30000});
+        await checked.waitFor();
+        await content.click();
+        await press('Control+s');
+        for(let n=0;n<40 && await hash()===before;n++) await page.waitForTimeout(150);
+        assert.notEqual(await hash(),before);
+        const running=added();
+        await tab.click({button:'middle'});
+        for(let n=0;n<120 && added().some(p=>running.includes(p));n++) await page.waitForTimeout(500);
+        assert.deepEqual(added().filter(p=>running.includes(p)),[]);
+        console.log('PASS manual + automatic Engine analysis and session cleanup');
+    }
     console.log('Smart UI PASS',locale,'completion, F12, diagnostics, reveal, workspace');
 } catch(e) {
     if(page) await page.screenshot({path:join(out,'failure-smart.png')}).catch(()=>{});
     throw e;
 } finally {
-    // This disposable test profile contains only an unsaved copy of the fixture.
+    // Only a disposable profile and generated fixture are opened by this test.
     await app.evaluate(({app})=>app.exit(0)).catch(()=>{});
     await app.close().catch(()=>{});
 }
