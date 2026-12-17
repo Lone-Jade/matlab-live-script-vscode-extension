@@ -41,9 +41,6 @@ export class TypeScriptMlxCodec implements IMlxCodec {
             if (output) {
                 try {
                     Object.assign(doc, parseOutputs(await zip.xml(output)));
-                    const mapping = resolveRegions(doc.blocks, doc.regions, doc.outputs.length);
-                    doc.unassigned = mapping.unassigned;
-                    if (mapping.invalid) doc.diagnostics.push(tr('Some saved output indices are invalid.'));
                 } catch {
                     doc.diagnostics.push(tr('Could not read saved outputs. The document is still available.'));
                 }
@@ -58,6 +55,9 @@ export class TypeScriptMlxCodec implements IMlxCodec {
                     catch { doc.diagnostics.push(tr('Some version details could not be read.')); }
                 }
             }
+            const mapping = resolveRegions(doc.blocks, doc.regions, doc.outputs.length,doc.release);
+            doc.unassigned = mapping.unassigned;
+            if (mapping.invalid) doc.diagnostics.push(tr('Some saved output indices are invalid.'));
             return doc;
         } finally { zip.close(); }
     }

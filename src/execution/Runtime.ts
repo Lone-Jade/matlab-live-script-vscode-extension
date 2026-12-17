@@ -6,6 +6,7 @@ import { ui } from '../../shared/i18n';
 import { tr } from '../l10n';
 import { position, type Preview } from '../../shared/protocol/Data';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { Block } from '../../shared/model/Document';
 import { busy, type CellResult, type RuntimeState, type Scope } from '../../shared/protocol/Runtime';
 import type { Transport } from '../bridge/PythonBridge';
@@ -42,6 +43,7 @@ export class Runtime {
     private bridge?:Transport;
     private generation = 0;
     private revision = 0;
+    private executable?:Block[];
     private stopRequested = false;
     private executionId?:string;
     private refreshing = false;
@@ -60,7 +62,10 @@ export class Runtime {
 
     policies(policies:Record<string,ControlPolicy>) {
         this.scheduler.cancel();
-        this.update({policies});
+        if(!isDeepStrictEqual(this.state.policies??{},policies)) {
+            this.revision++;
+            this.update({policies,results:this.invalidate()});
+        } else this.update({policies});
     }
 
     schedule(resolve:()=>ReturnType<typeof plan>|undefined,debounce:boolean) {
@@ -90,8 +95,14 @@ export class Runtime {
         return results;
     }
     edited(revision:number,reload=false,blocks?:Block[]) {
+        // Edits replace blocks immutably. Keep execution identity independent
+        // of paragraph indexes, including when Markdown expands on save.
+        const executable=blocks?.filter(b=>b.kind==='code'||b.kind==='break'||b.kind==='unknown'||b.locked);
+        if (!reload && executable && isDeepStrictEqual(executable,this.executable)) return;
+        this.executable=executable;
         this.scheduler.cancel();
-        this.revision = revision;
+        // Policy-only changes have no document revision of their own.
+        this.revision = Math.max(revision,this.revision+1);
         if (reload) {
             this.policies({});
             this.setAutomatic(false);
@@ -116,10 +127,11 @@ export class Runtime {
         this.update({results});
     }
 
-    get canAnalyze(){
+    get idle(){
         return !!this.bridge && this.state.phase==='Ready' && !this.refreshing &&
             !this.shuttingDown && !this.state.pendingControl && !this.state.origin;
     }
+    get canAnalyze(){ return this.idle; }
 
     // The bridge serializes calls. Never start an Engine for a diagnostic.
     async analyze(source:string) {

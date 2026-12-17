@@ -4,6 +4,7 @@ import type { RuntimeState } from './Runtime';
 import type { ReaderView } from '../model/Document';
 
 export type Request = LanguageRequest
+    | { type:'saveResults';revision:number }
     | { type: 'ready' | 'refresh' | 'saveCopy' }
     | { type: 'edit'; revision:number; edit:Edit; sequence:number; parent?:number }
     | { type: 'image' | 'copy'; id: number; revision: number };
@@ -18,6 +19,7 @@ export type Response = LanguageResponse
 export function isRequest(value: unknown): value is Exclude<Request,LanguageRequest> {
     if (!value || typeof value !== 'object') return false;
     const { type, id, revision } = value as Record<string, unknown>;
+    if(type==='saveResults') return Number.isSafeInteger(revision);
     if (type === 'ready' || type === 'refresh' || type === 'saveCopy') return true;
     if (type === 'edit' && Number.isSafeInteger(revision)) {
         const { edit,sequence } = value as Record<string,unknown>;

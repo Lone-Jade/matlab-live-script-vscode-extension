@@ -7,5 +7,6 @@
   "diagnose": "MATLAB Live Script: Check Engine Environment",
   "runtime": "MATLAB Runtime",
   "pythonPath": "Absolute path to a Python interpreter with matlabengine installed. Leave blank to detect the matlab-mlx environment.",
-  "matlabRoot": "MATLAB installation folder. Leave blank for automatic detection."
+  "matlabRoot": "MATLAB installation folder. Leave blank for automatic detection.",
+  "saveResults": "MATLAB Live Script: Save Copy with Results"
 }

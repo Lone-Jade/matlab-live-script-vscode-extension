@@ -39,9 +39,11 @@ const profile = await mkdtemp(resolve('.vscode-test/ui-'));
 await mkdir(join(profile, 'User'));
 const {locale,t} = await language(profile);
 const dark = process.argv.includes('--dark');
+const results = process.argv.includes('--results');
 await writeFile(join(profile, 'User/settings.json'), JSON.stringify({
     'workbench.colorTheme': dark ? 'Default Dark Modern' : 'Default Light Modern',
     'workbench.startupEditor': 'none', 'workbench.tips.enabled': false,
+    'window.dialogStyle': 'custom',
     'telemetry.telemetryLevel': 'off', 'update.mode': 'none',
     'workbench.secondarySideBar.defaultVisibility': 'hidden',
     'chat.disableAIFeatures': true, 'extensions.autoCheckUpdates': false
@@ -118,60 +120,104 @@ try {
     await tools.nth(3).click();
     await image.evaluate(el=>el.scrollIntoView({block:'end'}));
     await capture('inline-plot');
-    async function inspect(name) {
-        await side.getByRole('button',{name,exact:true}).click();
-        for (let n=0;n<20;n++) {
-            for (const f of page.frames()) {
-                if ((await f.locator('header strong').allTextContents().then(a=>a[0]).catch(()=>''))===name) {
-                    await f.locator('tbody td').first().waitFor({timeout:12000});
-                    return f;
-                }
+    if(results) {
+        const target=join(dir,'DampedResponse-results.mlx');
+        await app.evaluate(({dialog},target)=>{
+            dialog.showSaveDialog=async (_window,options)=>{
+                if(options.defaultPath.toLowerCase()!==target.toLowerCase()) throw Error('Unexpected destination: '+options.defaultPath);
+                return {canceled:false,filePath:target};
+            };
+        },target);
+        await frame.locator('.editable').first().click();
+        await frame.locator('.md-source .cm-content').click();
+        await page.keyboard.press('End');
+        await page.keyboard.insertText(' · v0.8');
+        await frame.locator('.md-source button.copy').click();
+        await frame.locator('.save-results').click();
+        const confirm=page.getByText(t.confirmResults,{exact:true});
+        await confirm.waitFor();
+        await capture('save-results');
+        await confirm.click();
+        await page.getByText('DampedResponse-results.mlx',{exact:true}).first().waitFor({timeout:20000});
+        const saved=unzipSync(await readFile(target));
+        assert.match(Buffer.from(saved['matlab/output.xml']).toString(),/data:image\/png;base64,/);
+        assert.match(Buffer.from(saved['matlab/document.xml']).toString(),/v0\.8/);
+        assert.equal(await hash(),before);
+        const source=page.locator('.tab.dirty').filter({hasText:'DampedResponse.mlx'}).first();
+        await source.waitFor();
+        let preview;
+        for(let i=0;i<80 && !preview;i++){
+            for(const child of page.frames()){
+                const image=child.locator('.results:not(.live) img').first();
+                if(await image.count().catch(()=>0)) {preview=image;break;}
             }
-            await page.waitForTimeout(300);
+            await page.waitForTimeout(100);
         }
-        throw Error('Missing data viewer');
+        assert.ok(preview);
+        await preview.scrollIntoViewIfNeeded();
+        await capture('results-copy');
+        await source.click();
+        await page.keyboard.press('Control+z');
+        await page.locator('.tab.dirty').filter({hasText:'DampedResponse.mlx'}).waitFor({state:'hidden'});
+        console.log('Results copy PASS',locale);
+        await page.keyboard.press('Control+w');
+        await side.locator('strong[data-phase="Not Started"]').waitFor({timeout:30000});
+    } else {
+        async function inspect(name) {
+            await side.getByRole('button',{name,exact:true}).click();
+            for (let n=0;n<20;n++) {
+                for (const f of page.frames()) {
+                    if ((await f.locator('header strong').allTextContents().then(a=>a[0]).catch(()=>''))===name) {
+                        await f.locator('tbody td').first().waitFor({timeout:12000});
+                        return f;
+                    }
+                }
+                await page.waitForTimeout(300);
+            }
+            throw Error('Missing data viewer');
+        }
+        const table = await inspect('T');
+        await image.evaluate(el=>el.scrollIntoView({block:'end'}));
+        await table.getByRole('button',{name:t.copyAll,exact:true}).waitFor();
+        assert.equal(await table.locator('tbody tr').count(),100);
+        assert.match(await table.locator('thead').innerText(),/Signal/);
+        const first = table.locator('tbody td').first();
+        const last = table.locator('tbody td').nth(4);
+        await first.hover();
+        await page.mouse.down();
+        await last.hover();
+        await page.mouse.up();
+        assert.equal(await table.locator('td.selected').count(),4);
+        await capture('table');
+        await table.locator('nav div').first().locator('button').last().click();
+        await table.locator('tbody th').first().filter({hasText:'101'}).waitFor();
+        await table.locator('nav input').first().fill('301');
+        await table.locator('nav > button').click();
+        await table.locator('tbody th').first().filter({hasText:'301'}).waitFor();
+        await cells.first().locator('.cm-content').click();
+        await page.keyboard.press('Control+Enter');
+        await table.locator('.status').filter({hasText:/refresh|刷新/i}).waitFor({timeout:60000});
+        await table.locator('.tools button').first().click();
+        await table.locator('tbody th').first().filter({hasText:/^1$/}).waitFor();
+        await cells.first().locator('.cm-content').click();
+        const matrix = await inspect('M');
+        await matrix.locator('nav div').last().locator('button').last().click();
+        await matrix.locator('tbody td').first().filter({hasText:'6001'}).waitFor();
+        await capture('matrix');
+        const sourceTab = page.locator('.tab').filter({has:page.getByText('DampedResponse.mlx',{exact:true})}).first();
+        const closedAt = Date.now();
+        await sourceTab.click({button:'middle'});
+        await matrix.locator('.status').filter({hasText:/Session closed|会话已结束/}).waitFor({timeout:60000});
+        assert.ok(await matrix.locator('.tools button').first().isDisabled());
+        assert.equal(await matrix.locator('tbody td').first().innerText(),'6001');
+        // Ignore unrelated processes launched only after this session was closed.
+        const remaining = ()=>added().filter(id=>running.includes(id));
+        while (remaining().length && Date.now()-closedAt<60000) await page.waitForTimeout(500);
+        assert.deepEqual(remaining(),[],'运行时未退出');
+        console.log('Session processes exited',running.length,'after',Date.now()-closedAt,'ms');
+        assert.equal(await hash(),before);
+        console.log('Output UI PASS',dark?'dark':'light');
     }
-    const table = await inspect('T');
-    await image.evaluate(el=>el.scrollIntoView({block:'end'}));
-    await table.getByRole('button',{name:t.copyAll,exact:true}).waitFor();
-    assert.equal(await table.locator('tbody tr').count(),100);
-    assert.match(await table.locator('thead').innerText(),/Signal/);
-    const first = table.locator('tbody td').first();
-    const last = table.locator('tbody td').nth(4);
-    await first.hover();
-    await page.mouse.down();
-    await last.hover();
-    await page.mouse.up();
-    assert.equal(await table.locator('td.selected').count(),4);
-    await capture('table');
-    await table.locator('nav div').first().locator('button').last().click();
-    await table.locator('tbody th').first().filter({hasText:'101'}).waitFor();
-    await table.locator('nav input').first().fill('301');
-    await table.locator('nav > button').click();
-    await table.locator('tbody th').first().filter({hasText:'301'}).waitFor();
-    await cells.first().locator('.cm-content').click();
-    await page.keyboard.press('Control+Enter');
-    await table.locator('.status').filter({hasText:/refresh|刷新/i}).waitFor({timeout:60000});
-    await table.locator('.tools button').first().click();
-    await table.locator('tbody th').first().filter({hasText:/^1$/}).waitFor();
-    await cells.first().locator('.cm-content').click();
-    const matrix = await inspect('M');
-    await matrix.locator('nav div').last().locator('button').last().click();
-    await matrix.locator('tbody td').first().filter({hasText:'6001'}).waitFor();
-    await capture('matrix');
-    const sourceTab = page.locator('.tab').filter({has:page.getByText('DampedResponse.mlx',{exact:true})}).first();
-    const closedAt = Date.now();
-    await sourceTab.click({button:'middle'});
-    await matrix.locator('.status').filter({hasText:/Session closed|会话已结束/}).waitFor({timeout:60000});
-    assert.ok(await matrix.locator('.tools button').first().isDisabled());
-    assert.equal(await matrix.locator('tbody td').first().innerText(),'6001');
-    // Ignore unrelated processes launched only after this session was closed.
-    const remaining = ()=>added().filter(id=>running.includes(id));
-    while (remaining().length && Date.now()-closedAt<60000) await page.waitForTimeout(500);
-    assert.deepEqual(remaining(),[],'运行时未退出');
-    console.log('Session processes exited',running.length,'after',Date.now()-closedAt,'ms');
-    assert.equal(await hash(),before);
-    console.log('Output UI PASS',dark?'dark':'light');
 } catch(e) {
     if (page) await page.screenshot({path:join(out,'failure-output.png')}).catch(()=>{});
     throw e;

@@ -246,6 +246,10 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
                 <span className="divider"/>
                 <button className="run" disabled={running || !codes.length} title="Ctrl+Alt+Enter" onClick={()=>run('all')}>▷ {t.runAll}</button>
                 <button disabled={(!running && !runtime?.pendingControl) || runtime?.phase==='Stopping'} onClick={()=>api.postMessage({type:'stop'})}>■ {t.stop}</button>
+                {view.release==='R2025a' && <button className="save-results"
+                    disabled={running || runtime?.pendingControl || !Object.values(runtime?.results??{}).some(r=>
+                        !r.stale && (r.status==='success'||r.status==='failed') && !!(r.stdout||r.stderr||r.error||r.figures?.length))}
+                    onClick={()=>api.postMessage({type:'saveResults',revision})}>{t.saveResults}</button>}
                 <span className="divider"/>
             </>}
             <button className="check" onClick={()=>{expand(true);api.postMessage({type:'check',revision});}}>{t.checkCode}</button>

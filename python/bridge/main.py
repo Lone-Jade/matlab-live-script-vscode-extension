@@ -119,9 +119,10 @@ def serve():
                     if interrupted and (future.cancelled() or type(exc).__name__ in ("CancelledError", "InterruptedError")):
                         result = dict(status="cancelled")
                     else:
-                        result = dict(status="failed", error=str(exc)[:8192])
+                        message = str(exc)
+                        result = dict(status="failed", error=message[:8192], truncated=len(message) > 8192)
                 result.update(stdout=out.getvalue(), stderr=err.getvalue(),
-                              truncated=out.truncated or err.truncated)
+                              truncated=out.truncated or err.truncated or result.get("truncated", False))
                 try:
                     result.update(figures.capture())
                 except Exception as exc:

@@ -213,5 +213,21 @@
   "mean": "均值",
   "legend": "添加图例",
   "meshgrid": "网格坐标",
-  "strcmp": "比较字符串"
+  "strcmp": "比较字符串",
+  "saveResults": "另存带结果副本",
+  "warning": "警告",
+  "diagnostic": "标准错误流",
+  "textOutput": "文本",
+  "historyCount": "历史输出",
+  "notRun": "未运行",
+  "noOutput": "无有效输出",
+  "included": "将保存",
+  "excluded": "将排除",
+  "attention": "注意",
+  "reviewResults": "分享前请检查敏感信息。原件将保持打开。",
+  "noResults": "没有可保存的有效结果。",
+  "resultFormat": "需要经过验证的 R2025a 文档和布局。",
+  "resultChanged": "文档或会话已变化，请重新确认结果。",
+  "confirmResults": "确认另存",
+  "selectEditor": "请先选择 Live Script 编辑器。"
 }

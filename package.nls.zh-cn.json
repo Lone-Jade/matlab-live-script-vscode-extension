@@ -7,5 +7,6 @@
   "diagnose": "MATLAB Live Script: 检查 Engine 环境",
   "runtime": "MATLAB 运行时",
   "pythonPath": "已安装 matlabengine 的 Python 解释器绝对路径。留空检测 matlab-mlx 环境。",
-  "matlabRoot": "MATLAB 安装根目录。留空自动检测。"
+  "matlabRoot": "MATLAB 安装根目录。留空自动检测。",
+  "saveResults": "MATLAB Live Script: 另存带结果副本"
 }

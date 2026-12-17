@@ -9,6 +9,11 @@ import { MC, properties } from '../parser/Editable';
 import { emptyOutput } from '../package/Blank';
 import { OpcPackage } from '../package/OpcPackage';
 import { TypeScriptMlxCodec } from './TypeScriptMlxCodec';
+import { parseDocument } from '../parser/DocumentParser';
+import { serializeResults } from './OutputSerializer';
+import type { ResultSnapshot } from '../../execution/ResultSnapshot';
+import { ui } from '../../../shared/i18n';
+import { limits } from '../validation/PackageValidator';
 
 const documentPath = 'matlab/document.xml', outputPath = 'matlab/output.xml';
 type Patch = { start:number; end:number; value:string };
@@ -109,6 +114,16 @@ export class Writer {
     async encode(blocks:Block[], cleanCopy=false) {
         if (!cleanCopy && isDeepStrictEqual(blocks,this.doc.blocks)) return this.original;
         if (!cleanCopy && this.copyOnly) throw Error(this.copyOnly+tr('. Save a copy without results.'));
+        return this.build(blocks,cleanCopy);
+    }
+
+    async encodeWithResults(blocks:Block[], items:ResultSnapshot) {
+        if(this.doc.release!=='R2025a'||this.doc.diagnostics.length||blocks.some(b=>b.locked||b.kind==='unknown'))
+            throw Error(ui.resultFormat);
+        return this.build(blocks,false,items);
+    }
+
+    private async build(blocks:Block[], cleanCopy:boolean, items?:ResultSnapshot) {
         const {source,body} = this;
         const content = blocks.map(b=>serializeBlock(b,this.doc.blocks[b.id],source,body.children[b.id])).join('');
         const result = source.slice(0,body.start+8)+content+source.slice(body.end-9);
@@ -121,13 +136,19 @@ export class Writer {
             }
         } finally { pkg.close(); }
         parts[documentPath] = Buffer.from(result);
+        const saved=items && serializeResults(Buffer.from(parts[outputPath]).toString(),blocks,parseDocument(result).blocks,items);
+        if(saved) {
+            if(Buffer.byteLength(saved.xml)>limits.xml) throw Error(tr('XML part too large.'));
+            parts[outputPath]=Buffer.from(saved.xml);
+        }
         if (cleanCopy) parts[outputPath] = Buffer.from(emptyOutput);
         const bytes = zipSync(parts,{level:6});
         const check = await new TypeScriptMlxCodec().readPackage(bytes);
         const codes = (bs:Block[]) => bs.filter(b=>b.kind==='code').map(b=>[b.content,
             b.controls?.map(c=>[c.type,c.start,c.end,c.data]) ?? []]);
-        if (!isDeepStrictEqual(codes(blocks),codes(check.blocks)) || check.outputs.length || check.regions.length)
+        if (!isDeepStrictEqual(codes(blocks),codes(check.blocks)) || (!saved && (check.outputs.length || check.regions.length)))
             throw Error(tr('Verification failed. No file was written.'));
+        saved?.verify(check);
         const verify = await OpcPackage.open(bytes);
         try {
             if (verify.entries.size !== Object.keys(parts).length) throw Error(tr('The number of parts changed.'));

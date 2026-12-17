@@ -22,6 +22,7 @@ export function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(provider, vscode.window.registerCustomEditorProvider(
         'matlabLiveScript.reader',provider,{supportsMultipleEditorsPerDocument:true}
     ),vscode.commands.registerCommand('matlabLiveScript.new',()=>createCopy(blankPackage(),tr('New Live Script'))),
+    vscode.commands.registerCommand('matlabLiveScript.saveResults',()=>provider.saveResults()),
     vscode.commands.registerCommand('matlabLiveScript.recover',async()=>{
         const names = await readdir(backups).catch(()=>[] as string[]);
         if (!names.length) return vscode.window.showInformationMessage(tr('No backups are available.'));

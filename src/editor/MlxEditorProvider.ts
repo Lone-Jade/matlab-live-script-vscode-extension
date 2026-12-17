@@ -17,6 +17,8 @@ import { applyEdit } from '../../shared/model/Editing';
 import type { Block } from '../../shared/model/Document';
 import { digest,writeLocal } from './Storage';
 import { plan, type Runtime } from '../execution/Runtime';
+import { prepareResults } from '../execution/ResultSnapshot';
+import { basename } from 'node:path';
 import type { RuntimeManager } from '../execution/RuntimeManager';
 import { runtimeRequest } from '../../shared/protocol/Runtime';
 
@@ -163,6 +165,40 @@ class MlxDocument implements vscode.CustomDocument {
         } finally { this.writing = false; }
     }
 
+    async saveResults(revision=this.revision) {
+        const runtime=this.runtime, writer=this.writer;
+        if(this.writing) throw Error(tr('A save is in progress.'));
+        if(!writer || !runtime || !vscode.workspace.isTrusted || writer.doc.release!=='R2025a') throw Error(ui.resultFormat);
+        const state=runtime.state;
+        const changed=()=>this.closed || !!this.active || !vscode.workspace.isTrusted || this.revision!==revision ||
+            this.writer!==writer || !runtime.idle || runtime.state.results!==state.results;
+        if(!Object.keys(state.results).length) throw Error(ui.noResults);
+        if(changed()) throw Error(ui.resultChanged);
+        this.writing=true;
+        try {
+            const {items,summary}=prepareResults(writer.doc,this.blocks,state.results,id=>runtime.image(id));
+            if(!items.size) {
+                await vscode.window.showInformationMessage(ui.noResults,{modal:true,detail:summary});
+                return;
+            }
+            const bytes=await writer.encodeWithResults(this.blocks,items);
+            if(changed()) throw Error(ui.resultChanged);
+            const name=basename(this.uri.fsPath).replace(/\.mlx$/i,'-results.mlx');
+            const choice=await vscode.window.showInformationMessage(ui.saveResults+' · '+name,
+                {modal:true,detail:summary},ui.confirmResults);
+            if(choice!==ui.confirmResults) return;
+            if(changed()) throw Error(ui.resultChanged);
+            const target=await vscode.window.showSaveDialog({title:ui.saveResults,filters:{'Live Script':['mlx']},
+                defaultUri:vscode.Uri.joinPath(this.uri,'..',name)});
+            if(!target) return;
+            if(changed()) throw Error(ui.resultChanged);
+            if(target.scheme!=='file') throw Error(tr('Only local files are supported.'));
+            if(target.fsPath===this.uri.fsPath) throw Error(tr('The file already exists. Choose another name.'));
+            await writeLocal(target.fsPath,bytes,undefined,changed);
+            await vscode.commands.executeCommand('vscode.openWith',target,'matlabLiveScript.reader',{preview:false});
+        } finally { this.writing=false; }
+    }
+
     async backup(destination:vscode.Uri):Promise<vscode.CustomDocumentBackup> {
         if (!this.writer) throw Error(tr('This document is not ready for backup.'));
         const payload = JSON.stringify({source:Buffer.from(this.writer.original).toString('base64'),
@@ -239,9 +275,15 @@ class MlxDocument implements vscode.CustomDocument {
         } else if (input.type === 'refresh') {
             if (this.snapshot && this.blocks!==this.saved) return notice(tr('Save your changes or revert the file in VS Code first.'));
             await this.refresh();
+        } else if (input.type==='saveResults') {
+            try { await this.saveResults(input.revision); }
+            catch(e) { notice((e as Error).message); }
         } else if (input.type === 'saveCopy' && this.writer) {
+            if(this.writing) return notice(tr('A save is in progress.'));
+            this.writing=true;
             try { await createCopy(await this.writer.encode(this.blocks,true),tr('Save a Copy Without Results')); }
             catch(e) { notice((e as Error).message); }
+            finally { this.writing=false; }
         } else if (input.type === 'edit') {
             try {
                 const parent = this.message?.type === 'document' ? this.message : undefined;
@@ -306,6 +348,13 @@ class MlxDocument implements vscode.CustomDocument {
 }
 
 export class MlxEditorProvider implements vscode.CustomEditorProvider<MlxDocument> {
+    private panels=new Map<vscode.WebviewPanel,MlxDocument>();
+    async saveResults() {
+        const doc=[...this.panels].find(([panel])=>panel.active)?.[1];
+        if(!doc) return vscode.window.showInformationMessage(ui.selectEditor);
+        try { await doc.saveResults(); }
+        catch(e) { await vscode.window.showErrorMessage((e as Error).message); }
+    }
     private changes = new vscode.EventEmitter<Change>();
     readonly onDidChangeCustomDocument = this.changes.event;
     constructor(private readonly extensionUri:vscode.Uri,private readonly backups='',private manager?:RuntimeManager,private language?:LanguageServices) {}
@@ -329,7 +378,8 @@ export class MlxEditorProvider implements vscode.CustomEditorProvider<MlxDocumen
         const changes = doc.onChange(send);
         const messages = web.onDidReceiveMessage(input => doc.receive(input, send, panelId));
         const focus = panel.onDidChangeViewState(()=>this.manager?.render());
-        panel.onDidDispose(() => { changes.dispose(); messages.dispose(); focus.dispose(); });
+        this.panels.set(panel,doc);
+        panel.onDidDispose(() => { this.panels.delete(panel); changes.dispose(); messages.dispose(); focus.dispose(); });
         web.html = `<!doctype html><html lang="${locale(vscode.env.language)}"><head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src ${web.cspSource} 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'">

@@ -213,5 +213,21 @@
   "mean": "Average",
   "legend": "Add legend",
   "meshgrid": "Grid coordinates",
-  "strcmp": "Compare strings"
+  "strcmp": "Compare strings",
+  "saveResults": "Save Copy with Results",
+  "warning": "Warning",
+  "diagnostic": "Standard error",
+  "textOutput": "Text",
+  "historyCount": "Historical outputs",
+  "notRun": "Not run",
+  "noOutput": "No valid output",
+  "included": "Included",
+  "excluded": "Excluded",
+  "attention": "Notes",
+  "reviewResults": "Check for sensitive data before sharing. The original will stay open.",
+  "noResults": "No current results to save.",
+  "resultFormat": "Requires a supported R2025a document and layout.",
+  "resultChanged": "The document or session changed. Review the results again.",
+  "confirmResults": "Save New Copy",
+  "selectEditor": "Select a Live Script editor first."
 }

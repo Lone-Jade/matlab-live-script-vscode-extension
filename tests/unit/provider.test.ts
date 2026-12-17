@@ -1,17 +1,20 @@
 import { Runtime } from '../../src/execution/Runtime';
 import { blankPackage } from '../../src/mlx/package/Blank';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
 import type * as vscode from 'vscode';
 import { MlxEditorProvider } from '../../src/editor/MlxEditorProvider';
 import { W } from '../../src/mlx/parser/Xml';
 import type { Response } from '../../shared/protocol/EditorMessages';
 
+beforeEach(()=>{ vi.clearAllMocks(); });
 const mocks = vi.hoisted(() => ({
+    confirm:vi.fn(),target:vi.fn(),open:vi.fn(),
     copy: vi.fn(), read: vi.fn(), stat: vi.fn(async () => ({ size: 1000 }))
 }));
 vi.mock('vscode', () => ({
-    Uri:{parse:(s:string)=>s}, workspace: { isTrusted:true, fs: { writeFile:vi.fn(), stat: mocks.stat, readFile: mocks.read } },
+    window:{showInformationMessage:mocks.confirm,showSaveDialog:mocks.target}, commands:{executeCommand:mocks.open},
+    Uri:{parse:(s:string)=>s,joinPath:vi.fn()}, workspace: { isTrusted:true, fs: { writeFile:vi.fn(), stat: mocks.stat, readFile: mocks.read } },
     env: { clipboard: { writeText: mocks.copy } },
     EventEmitter: class {
         listeners = new Set<(message: Response) => void>();
@@ -20,6 +23,34 @@ vi.mock('vscode', () => ({
         dispose() { this.listeners.clear(); }
     }
 }));
+
+it('requires confirmation and unchanged results before creating a copy',async()=>{
+    const uri={scheme:'file',fsPath:'source.mlx'} as vscode.Uri;
+    const bridge={call:async(method:string)=>method==='execute'?
+        {status:'success',stdout:'first',stderr:''}:{},shutdown:async()=>{}};
+    const r=new Runtime('',()=>({root:'',bridge:bridge as any}),()=>{});
+    const provider=new MlxEditorProvider(uri,'',{open:()=>r,close:vi.fn()} as any);
+    const doc=provider.openCustomDocument(uri);
+    mocks.read.mockResolvedValue(blankPackage());
+    const send=vi.fn();
+    await doc.receive({type:'ready'},send);
+    await doc.receive({type:'edit',revision:1,sequence:1,edit:{op:'change',id:0,text:'disp(1)'}},send);
+    await doc.receive({type:'run',revision:2,id:0,scope:'cell'},send);
+    await doc.saveResults();
+    expect(mocks.target).not.toHaveBeenCalled();
+    mocks.confirm.mockImplementation((_title,_options,yes)=>yes);
+    mocks.target.mockResolvedValueOnce(uri);
+    await expect(doc.saveResults()).rejects.toThrow(/exists/);
+    mocks.target.mockImplementationOnce(async()=>{
+        await doc.receive({type:'edit',revision:2,sequence:2,edit:{op:'change',id:0,text:'disp(2)'}},send);
+        return uri;
+    });
+    await expect(doc.saveResults()).rejects.toThrow(/changed/);
+    expect(mocks.open).not.toHaveBeenCalled();
+    await r.close();
+    doc.dispose();
+    provider.dispose();
+});
 
 it('分屏共享快照、复制来自宿主的代码、拒绝过期或伪造的请求', async () => {
     const uri = {} as vscode.Uri;
