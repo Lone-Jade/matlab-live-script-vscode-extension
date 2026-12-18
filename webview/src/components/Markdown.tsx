@@ -20,7 +20,7 @@ export const Markdown = memo(function Markdown({source}:{source:string}) {
         return ()=>{active=false;};
     },[source]);
     let warning = '';
-    try { richXml(source); } catch (error) { warning = (error as Error).message; }
+    try { richXml(source,()=>'<w:r/>'); } catch (error) { warning = (error as Error).message; }
     return <div className="preview">
         {source ? <div dangerouslySetInnerHTML={{__html:md.render(source)}}/> : <span className="hint">{t.mdHint}</span>}
         {warning && <small role="alert">{warning}</small>}

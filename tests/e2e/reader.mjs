@@ -153,7 +153,9 @@ try {
     await page.waitForTimeout(500);
     assert.match(await code.innerText(),/saved from VS Code/);
     await editor.getByRole('button',{name:'Markdown'}).click();
-    await editor.locator('.md-source .cm-content').waitFor();
+    await editor.locator('.visual').waitFor();
+    await editor.locator('.mode').click();
+    await editor.locator('.md-source .cm-content').click();
     await page.keyboard.insertText('**能量** $E=mc^2$');
     await editor.locator('strong').filter({hasText:'能量'}).first().waitFor();
     await capture('markdown');

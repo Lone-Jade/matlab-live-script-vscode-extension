@@ -10,6 +10,7 @@ import { applyEdit, type Edit } from '../../shared/model/Editing';
 import { busy, writableResults, type RuntimeRequest, type RuntimeState, type Scope, type CellResult } from '../../shared/protocol/Runtime';
 import { Controls } from './components/Controls';
 import { Markdown } from './components/Markdown';
+import { RichEditor } from './editors/RichEditor';
 import React, { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Block, Output, ReaderView } from '../../shared/model/Document';
@@ -350,14 +351,12 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
                                     issues={issues.get(id)} content={block.content} onChange={disabled?undefined:change}/>
                             </>}
                         </section> : markdown!==undefined ? <>
-                            {!disabled && editing===id && <section className="md-source">
-                                <div className="bar">Markdown<button className="copy" onClick={()=>setEditing(-1)}>{t.done}</button></div>
-                                <CodeCell content={markdown} md onChange={change}/>
-                            </section>}
+                            {!disabled && editing===id ?
+                                <RichEditor source={markdown} change={change} close={()=>setEditing(-1)}/> :
                             <div tabIndex={disabled?-1:0} className={disabled?'':'editable'} onClick={()=>{if (!disabled) setEditing(id);}}
                                 onKeyDown={e=>{if (!disabled && e.key==='Enter') setEditing(id);}}>
                                 <Markdown source={markdown}/>
-                            </div>
+                            </div>}
                         </> : <TextBlock block={block}/>}
                         {block.locked && !block.content.startsWith('Live Task') && <small className="hint">{block.locked}</small>}
                     </article>}

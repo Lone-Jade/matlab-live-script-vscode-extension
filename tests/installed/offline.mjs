@@ -8,7 +8,7 @@ import {_electron as electron} from 'playwright-core';
 import {unzipSync} from 'fflate';
 import {generate} from '../../benchmark/fixtures/generate.mjs';
 
-assert.ok(process.env.MLX_INSTALLED_DIR);
+assert.ok(process.env.MLX_INSTALLED_DIR||process.argv.includes('--development'));
 delete process.env.ELECTRON_RUN_AS_NODE;
 const root=mkdtempSync(resolve('.vscode-test/editor-'));
 const workspace=join(root,'信号 演示');
@@ -69,7 +69,11 @@ if(!largeOnly)await launch('trusted',async({page,app,reader})=>{
     await page.keyboard.press('Control+y');
     await code.filter({hasText:'42'}).waitFor();
     await f.getByRole('button',{name:'Markdown'}).click();
+    await f.locator('.visual').click();
+    await page.keyboard.insertText('Visual ');
+    await f.locator('.mode').click();
     await f.locator('.md-source .cm-content').click();
+    await page.keyboard.press('Control+End');
     await page.keyboard.insertText('**离线** $x^2$');
     await f.locator('mjx-container svg').first().waitFor();
     await code.click();
@@ -77,6 +81,7 @@ if(!largeOnly)await launch('trusted',async({page,app,reader})=>{
     await page.waitForTimeout(1500);
     const xml=()=>Buffer.from(unzipSync(readFileSync(target))['matlab/document.xml']).toString();
     assert.match(xml(),/离线/);
+    assert.match(xml(),/Visual/);
     assert.match(xml(),/a=42/);
     await page.keyboard.press('Control+End');
     await page.keyboard.insertText(' % unsaved');
