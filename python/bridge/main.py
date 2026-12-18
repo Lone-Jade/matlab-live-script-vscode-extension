@@ -6,6 +6,8 @@ from pathlib import Path
 from queue import Empty, Queue
 import sys
 import threading
+import uuid
+from contextlib import ExitStack
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -105,6 +107,40 @@ def analyze_code(eng, source):
         return json.loads(result)
 
 
+def execution_source(eng, args, cleanup):
+    source = args["source"]
+    functions = args.get("functions")
+    if not functions:
+        return source
+    # Invoking a script by name keeps the base workspace and the current
+    # directory. run(absolutePath) would change the script's working directory.
+    folder = cleanup.enter_context(TemporaryDirectory(dir=sys.argv[1]))
+    name = "mlxcell_" + uuid.uuid4().hex
+    script = source + "\nreturn;\n" + functions + "\n"
+    if args.get("documentPath") and "mfilename" in script:
+        # Limit the override to this script, including calls from its helpers.
+        # Encode path data as UTF-16 code units, never MATLAB source text.
+        path = Path(args["documentPath"]).with_suffix("")
+        def literal(value):
+            data = value.encode("utf-16-le")
+            return "char([" + " ".join(str(lo + 256*hi) for lo, hi in zip(data[::2], data[1::2])) + "])"
+        script += f"""
+function value = mfilename(option)
+    if nargin == 0
+        value = {literal(path.name)};
+    elseif strcmp(option, 'fullpath')
+        value = {literal(str(path))};
+    else
+        value = builtin('mfilename', option);
+    end
+end
+"""
+    (Path(folder) / (name + ".m")).write_text(script, encoding="utf-8")
+    eng.addpath(folder, "-end", nargout=0)
+    cleanup.callback(eng.rmpath, folder, nargout=0)
+    return name
+
+
 def serve():
     queue = Queue()
     threading.Thread(target=read_requests, args=(queue,), daemon=True).start()
@@ -121,6 +157,8 @@ def serve():
                     else:
                         message = str(exc)
                         result = dict(status="failed", error=message[:8192], truncated=len(message) > 8192)
+                finally:
+                    cleanup.close()
                 result.update(stdout=out.getvalue(), stderr=err.getvalue(),
                               truncated=out.truncated or err.truncated or result.get("truncated", False))
                 try:
@@ -173,8 +211,14 @@ def serve():
                         figures.before = set()
                     interrupted = False
                     out, err = Output(), Output()
-                    future = eng.eval(args["source"], nargout=0, background=True,
-                                      stdout=out, stderr=err)
+                    cleanup = ExitStack()
+                    try:
+                        source = execution_source(eng, args, cleanup)
+                        future = eng.eval(source, nargout=0, background=True,
+                                          stdout=out, stderr=err)
+                    except Exception:
+                        cleanup.close()
+                        raise
                     active = req
                 elif method == "showFigure":
                     reply(req, figures.show(args["key"]))
@@ -199,7 +243,11 @@ def serve():
                 reply(req, error=exc)
     finally:
         if eng is not None:
-            eng.quit()
+            try:
+                if active:
+                    cleanup.close()
+            finally:
+                eng.quit()
 
 
 if __name__ == "__main__":

@@ -127,7 +127,7 @@ export class RuntimeManager {
             notify(state);
             for (const viewer of this.viewers) if (viewer.runtime===runtime) viewer.update();
             this.render();
-        });
+        },uri.fsPath);
         const entry:Entry={uri,runtime,token:randomUUID()};
         this.entries.set(uri.toString(),entry);
         this.render();

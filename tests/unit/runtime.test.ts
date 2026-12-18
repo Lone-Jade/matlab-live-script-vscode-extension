@@ -9,12 +9,31 @@ import type { Block } from '../../shared/model/Document';
 const blocks = ['a=10;','b=20;','','c=a+b'].map((content,id):Block=>({
     id,kind:content?'code':'break',content,runs:[],outputIds:[],style:''
 }));
-it('按块和原生分节选取快照，遇到任务或局部函数时拒绝执行',()=>{
+it('按块和原生分节选取快照，拒绝未知对象和不完整的函数定义',()=>{
     expect(plan(blocks,'section',1).map(c=>c.id)).toEqual([0,1]);
     expect(plan(blocks,'cell',3)).toHaveLength(1);
     expect(plan(blocks,'all',-1)).toHaveLength(3);
     expect(()=>plan([{...blocks[0],kind:'unknown'}],'all',-1)).toThrow();
     expect(()=>plan([{...blocks[0],content:'function x = f()'}],'cell',0)).toThrow();
+});
+it('单块、分节和全文引用相同的函数，保留输出序号并排除其它分节中的脚本',()=>{
+    const defs={...blocks[0],id:4,content:`% local helpers
+function y = helper(x)
+if isempty(x), y=0; else, y=x(end); end
+end
+function result=twice(x)
+result = 2*helper(x); % end
+end`};
+    const doc=[blocks[0],defs,blocks[1],blocks[2],blocks[3]];
+    expect(plan(doc,'all',-1).map(c=>c.ordinal)).toEqual([1,3,4]);
+    expect(plan(doc,'section',1).map(c=>c.id)).toEqual([0,1]);
+    expect(plan(doc,'cell',3)).toEqual([{id:3,ordinal:4,source:'c=a+b',functions:defs.content}]);
+    expect(()=>plan(doc,'cell',4)).toThrow(/calls these local functions/);
+    expect(()=>plan([...blocks,{...defs,content:defs.content+'\nx=0;'}],'cell',1)).toThrow(/separate/);
+    expect(()=>plan([...blocks,{...defs,content:'x=0;\n'+defs.content}],'all',-1)).toThrow(/separate/);
+    expect(plan([{...blocks[0],content:"%{\nfunction f()\n%}\nx='function y';"}],'all',-1)[0].functions).toBeUndefined();
+    expect(()=>plan([...blocks,{...defs,locked:'task'}],'all',-1)).toThrow(/task/);
+    expect(plan([...blocks,{...defs,locked:'task'}],'cell',0)[0].functions).toBeUndefined();
 });
 it('打开十份文档、切换及查询均不启动进程，重复运行复用会话',async()=>{
     const call = vi.fn(async(method:string)=>method==='getCurrentDirectory'?'dir':

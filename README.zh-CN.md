@@ -1,6 +1,6 @@
 # MATLAB Live Script for VS Code
 
-**v0.10.0 本地构建**　可在运行时侧栏为每份文档选择 MATLAB 版本。多个会话依次启动，就绪后可并行运行。
+**v0.10.1 本地构建**　可在运行时侧栏为每份文档选择 MATLAB 版本。多个会话依次启动，就绪后可并行运行。
 
 在 VS Code 中开发 MATLAB 脚本、阅读和编辑二进制 Live Script，并用真实 MATLAB 会话执行代码。本项目独立维护，普通 .m 文件的运行与语言服务建议使用 MathWorks 官方扩展。
 
@@ -18,7 +18,7 @@
 
 从源码构建时，在项目根目录用 Node.js 24 和 npm 依次运行 `npm ci` 和 `npm run package`。安装包不纳入 Git。已有安装包可跳过构建。
 
-在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.10.0.vsix`。安装后打开本地 .mlx 文件。离线阅读和编辑无需 Python、MATLAB 或 MathWorks 官方扩展。
+在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.10.1.vsix`。安装后打开本地 .mlx 文件。离线阅读和编辑无需 Python、MATLAB 或 MathWorks 官方扩展。
 
 如果首次冷启动时 VS Code 已经显示二进制文本提示，等窗口加载后关闭并重开文件，或在标签页右键选择“重新打开方式” → “MATLAB Live Script Editor”。更多操作见 [编辑器使用说明](resources/README.md)。
 
@@ -49,7 +49,7 @@
 | macOS Apple Silicon | 已准备 CI，未实机验证 |
 | Remote SSH、WSL 远程宿主和浏览器 | 不承诺完整执行支持 |
 
-大文档在视口前后各预载约一屏，快速滚动时短暂显示纯文本。离屏内容可能无法通过浏览器全文查找。公式按首次需要加载。Live Task 和本地函数请在 MATLAB 中执行。详见[平台说明](docs/22-跨平台兼容性.md)。
+大文档在视口前后各预载约一屏，快速滚动时短暂显示纯文本。离屏内容可能无法通过浏览器全文查找。公式按首次需要加载。局部函数请放在独立代码块中，每个函数以 `end` 结束。运行调用处即可使用当前文档的函数。Live Task 仍需 MATLAB 桌面版。详见[平台说明](docs/22-跨平台兼容性.md)。
 
 首次运行建议在独立环境安装匹配 MATLAB 的 Engine，再将 `matlabLiveScript.pythonPath` 与 `matlabLiveScript.matlabRoot` 设为本机绝对路径。用命令面板检查环境，可手动复制脱敏报告。Ctrl+Enter 运行本块，Shift+Enter 运行并前进，Ctrl+Shift+Enter 运行本节，Ctrl+Alt+Enter 运行全文。
 
@@ -75,7 +75,7 @@
 
 本扩展采用 [MIT 许可证](LICENSE)。随包组件保留各自的[第三方许可](THIRD_PARTY_NOTICES.md)。运行 MATLAB 代码需另行安装 MATLAB 并取得相应授权。
 
-使用 `npm run ci` 执行离线测试、平台测试、类型检查、打包及审查。准备 0.9.0 和 0.10.0 两个 VSIX 并指定 `VSCODE_EXECUTABLE`，运行 `npm run test:installed` 验证隔离安装。按[双版本复测说明](docs/26-v0.10验收报告.md)配置后追加 `-- --versions` 验证切换。完整的 `-- --engine` 还需要中文语言包、演示文件、MATLAB 和本机 Engine。性能测试见[复测说明](benchmark/README.md)。
+使用 `npm run ci` 执行离线测试、平台测试、类型检查、打包及审查。准备 0.9.0 和 0.10.1 两个 VSIX 并指定 `VSCODE_EXECUTABLE`，运行 `npm run test:installed` 验证隔离安装。按[双版本复测说明](docs/26-v0.10验收报告.md)配置后追加 `-- --versions` 验证切换。完整的 `-- --engine` 还需要中文语言包、演示文件、MATLAB 和本机 Engine。性能测试见[复测说明](benchmark/README.md)。
 
 ## 文档索引
 

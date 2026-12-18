@@ -10,6 +10,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Block } from '../../shared/model/Document';
 import { busy, type CellResult, type RuntimeState, type Scope } from '../../shared/protocol/Runtime';
 import type { Transport } from '../bridge/PythonBridge';
+import {localFunctions} from './LocalFunctions';
 
 export function plan(blocks:Block[], scope:Scope, id:number) {
     let selected = blocks;
@@ -23,13 +24,17 @@ export function plan(blocks:Block[], scope:Scope, id:number) {
         }
         selected = blocks.slice(from,to);
     }
-    if (selected.some(b=>b.kind==='unknown' || (b.kind==='code' && (b.locked || /^\s*function\b/m.test(b.content)))))
-        throw Error(tr('The selection includes a task, an unknown object or a local function. Run individual code blocks or open the file in MATLAB.'));
+    if (selected.some(b=>b.kind==='unknown' || (b.kind==='code' && b.locked)))
+        throw Error(tr('The selection includes a task or an unknown object. Run individual code blocks or open the file in MATLAB.'));
     if (selected.some(b=>b.controls?.some(c=>c.invalid))) throw Error(ui.invalidControl);
-    const cells = selected.filter(b=>b.kind==='code' && b.content.trim());
+    const definitions=localFunctions(blocks);
+    const cells = selected.filter(b=>b.kind==='code' && b.content.trim() && !definitions.ids.has(b.id));
+    if (!cells.length && selected.some(b=>definitions.ids.has(b.id)))
+        throw Error(tr('Run a code block that calls these local functions.'));
     if (!cells.length) throw Error(tr('No runnable code.'));
     const ordinals = new Map(blocks.filter(b=>b.kind==='code').map((b,i)=>[b.id,i+1]));
-    return cells.map(b=>({id:b.id,source:b.content,ordinal:ordinals.get(b.id)!}));
+    return cells.map(b=>({id:b.id,source:b.content,ordinal:ordinals.get(b.id)!,
+        ...(definitions.source ? {functions:definitions.source} : {})}));
 }
 
 import type {StartupQueue} from './StartupQueue';
@@ -91,7 +96,7 @@ export class Runtime {
 
     private pending?:AbortController;
     constructor(readonly root:string,private launch:Launch|{queue:StartupQueue;prepare:Prepare},
-        private notify:(s:RuntimeState)=>void) {}
+        private notify:(s:RuntimeState)=>void, private documentPath?:string) {}
 
     private update(change:Partial<RuntimeState>) {
         this.state = {...this.state,...change};
@@ -277,7 +282,8 @@ export class Runtime {
                 this.update({phase:'Running',since,current:cell.ordinal,results:{...this.state.results,[cell.id]:running}});
                 let raw:CellResult;
                 try {
-                    raw=await bridge.call<CellResult>('execute',{executionId:this.executionId,source:cell.source});
+                    raw=await bridge.call<CellResult>('execute',{executionId:this.executionId,source:cell.source,
+                        functions:cell.functions,documentPath:this.documentPath});
                 } catch(e) {
                     for (const f of prior?.figures??[]) this.images.delete(f.id);
                     throw e;
