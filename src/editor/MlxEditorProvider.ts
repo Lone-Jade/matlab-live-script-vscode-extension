@@ -427,7 +427,7 @@ export class MlxEditorProvider implements vscode.CustomEditorProvider<MlxDocumen
         panel.onDidDispose(() => { this.panels.delete(panel); changes.dispose(); messages.dispose(); focus.dispose(); });
         web.html = `<!doctype html><html lang="${locale(vscode.env.language)}"><head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src ${web.cspSource} 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; script-src 'nonce-${nonce}' 'strict-dynamic'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; worker-src blob:; img-src data:; style-src ${web.cspSource} 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; script-src 'nonce-${nonce}' 'strict-dynamic'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="${asset('reader.css')}">
 <title>MATLAB Live Script Editor</title></head>

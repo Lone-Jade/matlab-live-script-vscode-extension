@@ -6,6 +6,7 @@ import type { Block, Control } from './Document';
 import {validGrid,validPicture} from './Media';
 import type {Picture} from './Document';
 export type Edit =
+    | {op:'batch';id:number;changes:import('./Search').Change[]}
     | {op:'media';id:number;picture?:Picture;grid?:string[][];update?:boolean}
     | { op: 'change'; id: number; text: string }
     | { op: 'insert'; id: number; kind: 'code' | 'text' | 'break' }
@@ -73,6 +74,20 @@ function changeCode(b: Block, content: string, target?: number, replacement?: Co
 }
 
 export function applyEdit(blocks: Block[], edit: Edit, nextId: number): Block[] {
+    if(edit.op==='batch'){
+        if(!Array.isArray(edit.changes)||!edit.changes.length||edit.changes.length>20000)throw Error(ui.badEdit);
+        const changes=new Map(edit.changes.map(c=>[c.id,c]));
+        if(changes.size!==edit.changes.length)throw Error(ui.badEdit);
+        const result=blocks.map(b=>{
+            const c=changes.get(b.id);
+            if(!c)return b;
+            if(c.before!==(b.markdown??b.content)||b.objects?.length||b.controls?.length)throw Error(ui.badEdit);
+            changes.delete(b.id);
+            return applyEdit([b],{op:'change',id:b.id,text:c.text},nextId)[0];
+        });
+        if(changes.size)throw Error(ui.badEdit);
+        return result;
+    }
     const list = blocks.slice();
     const index = list.findIndex(b => b.id === edit.id);
     const b = list[index];

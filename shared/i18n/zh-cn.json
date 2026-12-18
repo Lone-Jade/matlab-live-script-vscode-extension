@@ -1,4 +1,10 @@
 {
+  "docFind": "大纲与搜索",
+  "docReplace": "全部替换",
+  "docTimeout": "表达式无效、搜索超时或匹配过多",
+  "docFormat": "代码缩进",
+  "docWith": "替换文本",
+  "docSearch": "搜索整篇文档",
   "badPicture": "请使用 6 MiB、1600 万像素以内的 PNG 或 JPEG。",
   "badGrid": "仅支持 1–100 行、1–30 列的普通表格。",
   "picture": "图片",

@@ -1,4 +1,5 @@
 import {setDiagnostics} from '@codemirror/lint';
+import {hints} from './Hints';
 import type {Issue} from '../../../shared/protocol/Language';
 import {intelligence,register,type Context} from './Language';
 import { t } from '../i18n';
@@ -93,7 +94,7 @@ export function CodeCell({content,onChange,md=false,language,issues}:{
                 md ? EditorView.lineWrapping : [lineNumbers(),matlabIndent,matlab],
                 syntaxHighlighting(colors),bracketMatching(),highlightSelectionMatches(),
                 editable ? [closeBrackets(),indentUnit.of('    '),highlightActiveLine()] : [],
-                language?intelligence(()=>context.current!,editable):[],
+                language?[hints,intelligence(()=>context.current!,editable)]:[],
                 keymap.of([...closeBracketsKeymap,...searchKeymap,...defaultKeymap,indentWithTab]),
                 EditorView.updateListener.of(update=>{
                     if (update.docChanged && !applying.current) emit.current?.(last.current=update.state.doc.toString());

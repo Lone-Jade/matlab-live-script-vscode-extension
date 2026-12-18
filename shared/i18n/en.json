@@ -1,4 +1,10 @@
 {
+  "docFind": "Outline & search",
+  "docReplace": "Replace all",
+  "docTimeout": "Invalid, timed out or too many matches",
+  "docFormat": "Indent code",
+  "docWith": "Literal replacement",
+  "docSearch": "Search the document",
   "badPicture": "Use PNG or JPEG up to 6 MiB and 16 MP.",
   "badGrid": "Use a simple 1–100 row, 1–30 column table.",
   "picture": "Image",

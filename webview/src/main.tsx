@@ -12,6 +12,7 @@ import { Controls } from './components/Controls';
 import { Markdown } from './components/Markdown';
 import { RichEditor } from './editors/RichEditor';
 import {Media,MediaTools} from './editors/Media';
+import {Navigator} from './components/Navigator';
 import React, { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Block, Output, ReaderView } from '../../shared/model/Document';
@@ -178,6 +179,15 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
 }) {
     const [hidden,hide] = useState(state.hidden);
     const [problems,expand]=useState(false);
+    const [finding,find]=useState(false);
+    useEffect(()=>{
+        function key(e:KeyboardEvent){
+            if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();e.stopPropagation();find(true);}
+            if(e.key==='Escape')find(false);
+        }
+        window.addEventListener('keydown',key,true);
+        return ()=>window.removeEventListener('keydown',key,true);
+    },[]);
     const issues=React.useMemo(()=>{
         const map=new Map<number,Report['items']>();
         for(const i of report?.items??[]){
@@ -223,8 +233,8 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
     const [destination,arrive]=useState<{id:number;target?:Target}>();
     useLayoutEffect(()=>{
         if(!destination)return;
-        if(destination.target)return reveal(destination.target);
         const el=document.getElementById('block-'+destination.id);
+        if(destination.target&&el?.querySelector('.cell .cm-content'))return reveal(destination.target);
         el?.scrollIntoView({block:'center'});
         el?.querySelector<HTMLElement>('.cm-content')?.focus();
     },[destination]);
@@ -278,6 +288,7 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
                 <span className="divider"/>
             </>}
             <button className="check" onClick={()=>{expand(true);api.postMessage({type:'check',revision});}}>{t.checkCode}</button>
+            <button aria-expanded={finding} onClick={()=>find(!finding)}>{t.docFind}</button>
             <button className="issue-count" aria-expanded={problems} onClick={()=>expand(!problems)}>
                 {t.problems} <b>{report?.items.length??0}</b>
             </button>
@@ -292,6 +303,7 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
                 {runtime.release || 'MATLAB'} · {t[runtime.phase]}</button> :
                 <span className="release" title={view.version}>{view.release}</span>}
         </div>
+        {finding&&<Navigator {...{view,send,navigate}}/>}
         {problems && <section className="problems" aria-label={t.problems}>
             <small role="status">{report?.status??t.checking}{report && !report.items.length && report.status!==t.checking && ' · '+t.noIssues}</small>
             {report?.items.map((i,n)=><button key={n} data-severity={i.severity} onClick={()=>navigate(i)}>
