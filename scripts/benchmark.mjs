@@ -11,6 +11,8 @@ delete process.env.ELECTRON_RUN_AS_NODE;
 const argv=process.argv.slice(2), version=argv[0]||'0.9.0';
 if(!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Expected a version number');
 const runs=Number(argv[1]||10);
+const collect=argv.includes('--collect');
+const startup=collect||argv.includes('--startup');
 mkdirSync('test-results',{recursive:true});
 mkdirSync('.vscode-test',{recursive:true});
 const root=mkdtempSync(resolve('.vscode-test/perf-'));
@@ -28,7 +30,7 @@ for(const [key,bytes] of Object.entries(unzipSync(readFileSync('matlab-live-scri
     writeFileSync(file,bytes);
 }
 const stats=new PerformanceRecorder(),failures=[];
-const persist=()=>writeFileSync(log,JSON.stringify({version,samples,failures,summary:stats.summary(),raw:stats.values},null,2));
+const persist=()=>writeFileSync(log,JSON.stringify({version,startup,collect,samples,failures,summary:stats.summary(),raw:stats.values},null,2));
 const signal=join(driver,'next'),event=join(driver,'event');
 async function until(check,timeout=60000){
     const end=Date.now()+timeout;
@@ -94,8 +96,10 @@ async function run(round){
         stats.add('activation',info);
         const memory=async()=>app.evaluate(({app})=>app.getAppMetrics().reduce((s,p)=>s+p.memory.workingSetSize,0)/1024);
         const base=await memory();
-        for(const name of [...Object.keys(samples),...(round===0?Array(15).fill('small'):[])]){
-            const cycle=round===0 && (stats.values['many.open']?.length??0)>0;
+        const sequence=startup?['small'] : Object.keys(samples);
+        if(!round)sequence.push(...Array(20-sequence.length).fill('small'));
+        for(const [index,name] of sequence.entries()){
+            const cycle=index>=(startup?1:5);
             const t=performance.now();
             const opened=await response(name);
             if(opened.error)throw Error(opened.error);
@@ -126,10 +130,16 @@ async function run(round){
             stats.add(key+'.heapMiB',opened.heap/1048576);
             await response('close');
             await until(()=>f.isDetached(),12000);
+            if(collect){
+                await wait(200);
+                const info=await response('collect');
+                if(info.error)throw Error(info.error);
+                stats.add('retainedHeapMiB',info.heap/1048576);
+            }
             if(round===0) stats.add('afterClose',await memory());
             persist();
         }
-        if(round===0) {
+        if(!startup && round===0) {
             await response('medium');
             const f=await until(async()=>{
                 for(const frame of page.frames()) if(await frame.locator('.cm-content').count().catch(()=>0))return frame;

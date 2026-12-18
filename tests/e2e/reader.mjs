@@ -134,6 +134,7 @@ try {
         await page.waitForTimeout(200);
     }
     assert.ok(editor,'编辑器未打开');
+    await editor.locator('mjx-container svg').nth(1).waitFor();
     assert.equal(await editor.locator('mjx-container svg').count(),2);
     await page.mouse.move(10,10);
     await capture('editor');

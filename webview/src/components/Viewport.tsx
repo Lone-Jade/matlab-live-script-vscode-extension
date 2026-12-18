@@ -46,15 +46,27 @@ export class ViewportManager {
         };
     }
 }
-export function WindowBlock({manager,pin,initial,estimate,children}:{
-    manager?:ViewportManager;pin:boolean;initial:boolean;estimate:number;children:()=>React.ReactNode
+export function WindowBlock({manager,pin,initial,estimate,preview,children}:{
+    manager?:ViewportManager;pin:boolean;initial:boolean;estimate:number;preview?:string;children:()=>React.ReactNode
 }){
     const ref=useRef<HTMLDivElement>(null);
     const state=useRef<BlockViewState>({zoom:new Map()}).current;
-    const [near,show]=useState(initial);
+    const [near,show]=useState<boolean|'preview'>(initial);
     const [focused,focus]=useState(false);
     const [held,hold]=useState(false);
-    useLayoutEffect(()=>manager?.watch(ref.current!,state,show),[manager,state]);
+    useLayoutEffect(()=>{
+        if(!manager)return;
+        let timer:number|undefined;
+        const stop=manager.watch(ref.current!,state,visible=>{
+            clearTimeout(timer);
+            // Moving through the overscan band should not allocate an editor
+            // just to destroy it on the next frame. Keep a readable preview.
+            if(!visible || !preview){show(visible);return;}
+            show(previous=>previous===true?true:'preview');
+            timer=window.setTimeout(()=>show(true),64);
+        });
+        return ()=>{stop();clearTimeout(timer);};
+    },[manager,state,!!preview]);
     useLayoutEffect(()=>{
         if(!held)return;
         const release=()=>hold(false);
@@ -68,11 +80,12 @@ export function WindowBlock({manager,pin,initial,estimate,children}:{
         };
     },[held]);
     if(!manager)return children();
-    const live=pin||near||held||focused;
+    const live=pin||near===true||held||focused;
     return <div ref={ref} data-live={live?'':undefined}
         onFocusCapture={()=>focus(true)} onBlurCapture={e=>focus(e.currentTarget.contains(e.relatedTarget))}
         onPointerDownCapture={()=>hold(true)}
         style={{display:'flow-root',height:live?undefined:state.height??estimate}}>
+        {!live && near && <pre aria-hidden="true" style={{margin:0,padding:"38px 20px",height:"100%",overflow:"hidden"}}>{preview?.slice(0,2048)}</pre>}
         {live&&<BlockState.Provider value={state}>{children()}</BlockState.Provider>}
     </div>;
 }

@@ -306,7 +306,7 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
                 const number=ordinal;
                 const estimate=(isCode?(hidden?block.controls?.length?60:1:open?80+22*block.content.split('\n').length:62):54)
                     +block.outputIds.reduce((n,i)=>n+(view.outputs[i]?.kind==='figure'?view.outputs[i].height+70:80),0);
-                return <WindowBlock key={id} manager={viewport} initial={index<8} estimate={estimate}
+                return <WindowBlock key={id} manager={viewport} preview={isCode && !hidden && open?block.content:undefined} initial={index<8} estimate={estimate}
                     pin={id===active||id===editing||id===drag}>{()=><>
                     {isCode && hidden && !!block.controls?.length && <div className="compact-controls">
                         <Controls compact {...{block,send,disabled,runtime,action}}/>

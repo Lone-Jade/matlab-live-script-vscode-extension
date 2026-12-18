@@ -62,6 +62,18 @@ it.skipIf(!process.env.MLX_ENGINE_CHECK)('双文档进程隔离、目录保持�
         expect(b.state.phase,b.state.message).toBe('Ready');
         expect(a.state.results[3].stdout).toContain('30');
         expect(b.state.variables.find(x=>x.name==='c')?.value).toBe('99.0');
+        if(process.env.MLX_DISPATCH_CHECK){
+            const values:number[]=[];
+            for(let i=0;i<31;i++){
+                const start=Date.now();
+                await run(b,"fprintf('%.0f',1000*posixtime(datetime('now','TimeZone','UTC')));");
+                const delta=Number(b.state.results[0].stdout.trim())-start;
+                expect(delta).toBeGreaterThanOrEqual(0);
+                if(i)values.push(delta);
+            }
+            values.sort((a,b)=>a-b);
+            console.log('Dispatch ms',JSON.stringify(values));
+        }
         await run(b,'cd ..');
         await run(b,'disp(c)');
         expect(b.state.directory).toBe(resolve('.'));

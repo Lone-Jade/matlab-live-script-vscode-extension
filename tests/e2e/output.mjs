@@ -129,7 +129,7 @@ try {
         await frame.locator('.editable').first().click();
         await frame.locator('.md-source .cm-content').click();
         await page.keyboard.press('End');
-        await page.keyboard.insertText(' · v0.8');
+        await page.keyboard.insertText(' · v0.9');
         await frame.locator('.md-source button.copy').click();
         await frame.locator('.save-results').click();
         const confirm=page.getByText(t.confirmResults,{exact:true});
@@ -139,7 +139,7 @@ try {
         await page.getByText('DampedResponse-results.mlx',{exact:true}).first().waitFor({timeout:20000});
         const saved=unzipSync(await readFile(target));
         assert.match(Buffer.from(saved['matlab/output.xml']).toString(),/data:image\/png;base64,/);
-        assert.match(Buffer.from(saved['matlab/document.xml']).toString(),/v0\.8/);
+        assert.match(Buffer.from(saved['matlab/document.xml']).toString(),/v0\.9/);
         assert.equal(await hash(),before);
         const source=page.locator('.tab.dirty').filter({hasText:'DampedResponse.mlx'}).first();
         await source.waitFor();

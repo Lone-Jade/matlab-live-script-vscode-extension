@@ -11,9 +11,15 @@ exports.activate=async context=>{
         if(!fs.existsSync(signal))return;
         const name=fs.readFileSync(signal,'utf8');
         fs.unlinkSync(signal);
-        if(!/^(small|medium|large|stress|many|close)$/.test(name)) return;
+        if(!/^(small|medium|large|stress|many|close|collect)$/.test(name)) return;
         try {
-            if(name==='close') await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+            if(name==='collect'){
+                // Test host only. Never attach to another process or export a heap snapshot.
+                const {Session}=require('node:inspector/promises');
+                const local=new Session();
+                local.connect();
+                try{await local.post('HeapProfiler.collectGarbage');}finally{local.disconnect();}
+            }else if(name==='close') await vscode.commands.executeCommand('workbench.action.closeAllEditors');
             else await vscode.commands.executeCommand('vscode.openWith',vscode.Uri.joinPath(vscode.workspace.workspaceFolders[0].uri,name+'.mlx'),'matlabLiveScript.reader',{preview:false});
             emit({name,heap:process.memoryUsage().heapUsed});
         }catch(e){emit({error:e.message});}
