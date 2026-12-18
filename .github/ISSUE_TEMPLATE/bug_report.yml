@@ -1,0 +1,19 @@
+name: Bug report
+description: Report a reproducible editor or runtime issue
+body:
+  - type: markdown
+    attributes:
+      value: For security issues follow SECURITY.md. Remove paths, account names, workspace data and proprietary files.
+  - type: textarea
+    id: versions
+    attributes:
+      label: OS, architecture, VS Code, extension and optional MATLAB versions
+      description: Use the redacted Engine report if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps with a synthetic file, expected result and observed result
+    validations:
+      required: true

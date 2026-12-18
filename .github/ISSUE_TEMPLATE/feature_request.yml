@@ -1,0 +1,14 @@
+name: Feature request
+description: Suggest an improvement to a Live Script workflow
+body:
+  - type: textarea
+    id: workflow
+    attributes:
+      label: What task should the editor help with?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Suggested behavior and how to verify it
+      description: Describe offline and connected behavior where relevant. Please omit private examples.

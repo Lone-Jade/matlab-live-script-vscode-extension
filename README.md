@@ -1,95 +1,54 @@
 # MATLAB Live Script for VS Code
 
-在 VS Code 中开发 MATLAB 脚本、阅读和编辑二进制 Live Script，并用真实 MATLAB 会话执行代码。项目由 XIWEI 发起。
+[简体中文](README.zh-CN.md) · [Editor guide in Chinese](resources/README.md) · [Performance results](docs/21-性能优化与基准测试.md)
 
-**当前版本 v0.8.0**　新增“另存带结果副本”，可在 MATLAB Live Editor 和 VS Code 中直接查看已保存的运行结果。支持离线阅读、编辑和受限保存，按需启动 MATLAB，运行代码块、原生分节或整个文档。新图形在对应代码块下显示，点击变量名可分页查看矩阵与表格。每份 .mlx 独立维护变量，分屏共享同一会话。普通 .m 文件仍由已有编辑器处理。
+Open a binary MATLAB Live Script, edit code alongside Markdown and equations, and run selected blocks in a dedicated MATLAB session. **v0.9.0** loads large documents by viewport. Reading, editing, basic diagnostics and completion work offline without MATLAB or Python.
 
-扩展界面跟随 VS Code 显示语言，支持简体中文和英文，其他语言使用英文。通过命令面板的 `Configure Display Language` 切换并重启窗口。用户文档、图题、变量名及 MATLAB 输出保留原文。
+![A damped response plotted in the English dark editor](docs/images/en-dark.png)
 
-## 从这里开始
+This independently maintained desktop extension handles `.mlx` files. Existing text editors and the [MathWorks MATLAB extension](https://github.com/mathworks/MATLAB-extension-for-vscode) continue to handle ordinary `.m` files. This project is unaffiliated with MathWorks.
 
-从源码构建时，在项目根目录用 Node.js 24 和 npm 依次运行 `npm ci` 和 `npm run package`。安装包不纳入 Git。已有安装包可跳过构建。
+## Try it locally
 
-在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.8.0.vsix`。安装后打开本地 .mlx 文件。离线阅读和编辑无需 Python、MATLAB 或 MathWorks 官方扩展。
+1. Use Microsoft VS Code 1.96 or later. To build from source, use Node.js 24, run `npm ci`, then `npm run package`.
+2. In Extensions, choose **… → Install from VSIX** and select `matlab-live-script-0.9.0.vsix`. This is a local build. There is no Marketplace release.
+3. Open a local Live Script or run **MATLAB Live Script: New Blank MLX** from the Command Palette. If VS Code displays a binary-file warning on cold start, wait for the window to finish loading and reopen the file with **MATLAB Live Script Editor**.
+4. Click a paragraph to edit Markdown, including inline and display math. Insert, move, duplicate and remove blocks. Adjust a slider, dropdown, checkbox or input field. Control-triggered execution is opt-in each time the document opens.
 
-如果首次冷启动时 VS Code 已经显示二进制文本提示，等窗口加载后关闭并重开文件，或在标签页右键选择“重新打开方式” → “MATLAB Live Script Editor”。更多操作见 [编辑器使用说明](resources/README.md)。
+The interface follows VS Code's English or Simplified Chinese locale. Other languages fall back to English. Content and MATLAB messages retain their original language.
 
-命令面板选择“MATLAB Live Script: 新建空白 MLX”，或点击现有文档的代码与正文进行编辑。仅受信任工作区的本地文件可编辑。仅对通过结构检查的 R2025a 无结果文件开放直接保存。含历史输出时仍可另存无结果副本。
+## Connect MATLAB
 
-## 另存带结果副本
+Use a trusted workspace. Review code before running it. For the tested configuration, create a dedicated 64-bit Python 3.11 environment with MATLAB Engine for Python matching your licensed MATLAB R2025a installation. The extension looks for the `matlab-mlx` Conda environment and Python on PATH. To override detection, set `matlabLiveScript.pythonPath` to the absolute interpreter path and `matlabLiveScript.matlabRoot` to the installation root in your user settings. Run **MATLAB Live Script: Check Engine Environment** for a redacted version report.
 
-在支持的 R2025a 文档中运行一个或多个块，待会话就绪后点击“另存带结果副本”。核对将保存和排除的项目，选择尚不存在的文件名。新标签会显示副本，原标签及未保存修改保留。详见[保存说明](resources/README.md#另存带结果副本)。
+Use the MATLAB status bar to start or stop a session, inspect variables and reset the working directory. The first run starts MATLAB on demand in the workspace root. Later runs keep directory changes. Split views share one session. Closing the last tab ends that document's private session. Running several documents requires sufficient memory and MATLAB licenses.
 
-## MATLAB Runtime
-
-点击状态栏的 MATLAB 打开运行时面板。浏览文件、查看侧栏和开启控件自动运行均不会启动 MATLAB。首次执行或点击“启动 MATLAB”（Start MATLAB） 才启动独立 Python 和 MATLAB 进程。关闭最后一个文档标签将释放会话。工作目录初始为所属工作区根目录，之后保留 cd 的结果。具体环境配置和快捷键见 [运行指南](resources/README.md)。
-
-## 智能编辑
-
-输入两个字符或按 Ctrl+Space 补全，按 F12 或 Ctrl+单击跳到定义。打开工作区文件夹可检索 .m 公共函数。点击“问题”查看和定位诊断。基础分析可离线使用，已连接的 MATLAB 能检查尚未保存的代码。详情见[智能代码编辑](resources/README.md#智能代码编辑)。
-
-## 交互控件
-
-在代码块下通过“+ 控件”添加参数或运行按钮。每次打开文档，“控件自动运行”默认关闭。检查代码后再开启，调节参数即可按配置执行并更新图形。运行按钮可独立点击。隐藏代码后仍能调参和查看输出。详见[使用说明](resources/README.md#交互控件)。
-
-## 调试与验证
-
-使用 Microsoft VS Code 打开 [工作区](MATLAB-Live-Script.code-workspace)。开发环境使用 Node.js 24 和 npm，在项目根目录运行 `npm ci`。按 F5 选择“调试 MLX 编辑器”，等扩展开发宿主打开后再选择文件。修改源码后可用 `npm run watch` 配合重新加载开发宿主。
-
-| 命令 | 用途 |
+| Shortcut | Action |
 |---|---|
-| `npm run build` | 生成扩展、Webview 和第三方组件声明 |
-| `npm run typecheck`、`npm test` | 检查类型，运行自建样本及本机可用的 MATLAB 示例测试 |
-| `npm run test:integration` | 独立 VS Code 开发宿主中测试默认打开、分屏、重开及 .m 关联 |
-| `npm run test:smart -- --zh-cn`、`npm run test:smart -- --dark --engine` | 检查补全、问题定位、跨文件跳转，可选实测 MATLAB 深度检查 |
-| `npm run test:controls -- --zh-cn`、`npm run test:controls -- --dark` | 在独立中文浅色和英文深色窗口中检查参数、执行、绘图和保存，需本地 Engine |
-| `npm run test:ui` | 在隔离的 Windows VS Code 开发窗口检查浅色界面并保存截图 |
-| `node tests/e2e/reader.mjs --dark` | 构建完成后检查深色界面，结果保存在 test-results |
-| `npm run test:runtime` | 真实 Engine 和 VS Code 浅色主题验收，深色使用 `node tests/e2e/runtime.mjs --dark` |
-| `npm run test:output` | 真实 Engine 图形、数据分页与分屏交互，深色使用 `node tests/e2e/output.mjs --dark` |
-| `node tests/e2e/reader.mjs --zh-cn`、`node tests/e2e/output.mjs --zh-cn` | 构建后在隔离窗口验证简中编辑及运行。默认测试英文，添加 `--dark` 切换深色主题。简中需已安装的 VS Code 中文语言包，见[验收说明](docs/15-v0.5验收报告.md) |
-| `npm run package` | 类型检查、构建和本地 VSIX 打包，不安装或发布 |
+| Ctrl+Space | Suggest functions, variables and snippets |
+| F12 or Ctrl+click | Go to a definition, including indexed workspace functions |
+| Ctrl+Enter / Shift+Enter | Run this block / run and advance |
+| Ctrl+Shift+Enter / Ctrl+Alt+Enter | Run the section / all blocks |
+| Ctrl+S | Save a verified editable document |
 
-实机测试用 `VSCODE_EXECUTABLE` 指定 Microsoft VS Code 可执行文件，用 `MATLAB_ROOT` 指定包含自带示例的 MATLAB 安装根目录。可设置同名环境变量，或将这两个键和路径字符串写入本地 `.local/test-paths.json`。环境变量优先。缺少示例时对应单测会跳过，实机测试需准备示例文件。扩展运行时不依赖这些路径。
+Inspect text, warnings, errors and static figures inline. Open a matrix or table from Workspace for read-only paging and copying. Connected idle sessions can run deeper checks using a temporary private copy of unsaved source.
 
-项目暂未选定公开分发许可证。随包组件的许可文本见 [第三方声明](THIRD_PARTY_NOTICES.md)。
+## Compatibility and limits
 
-## 文档索引
-
-| 想了解的内容 | 文档 |
+| Platform | Verification |
 |---|---|
-| 用户需求和版本目标 | [00 项目目标](docs/00-项目目标.md) |
-| 参考仓库、取舍和本机样本 | [01 技术调研报告](docs/01-技术调研报告.md) |
-| 数据流、模块边界和接口 | [02 总体架构设计](docs/02-总体架构设计.md) |
-| 每个阶段交付什么 | [03 分阶段开发计划](docs/03-分阶段开发计划.md) |
-| 文件结构与保真保存 | [04 MLX 文件格式](docs/04-MLX文件格式.md) |
-| Engine、Workspace 和图形 | [05 MATLAB 引擎设计](docs/05-MATLAB引擎设计.md) |
-| 如何判断功能可发布 | [06 测试与验收标准](docs/06-测试与验收标准.md) |
-| 支持范围和主要风险 | [07 风险与兼容性](docs/07-风险与兼容性.md) |
-| 已验证的工作、下一步 | [08 开发进度](docs/08-开发进度.md) |
-| 源码快照及使用条件 | [09 参考项目与许可证](docs/09-参考项目与许可证.md) |
-| 已测环境、结果与限制 | [10 v0.1 验收报告](docs/10-v0.1验收报告.md) |
-| 编辑器实测与复现方法 | [11 v0.2 验收报告](docs/11-v0.2验收报告.md) |
-| Engine 和状态栏验收 | [12 v0.3 验收报告](docs/12-v0.3验收报告.md) |
-| 界面语言与回退规则 | [13 国际化计划](docs/13-多语言与国际化设计.md) |
-| 运行绘图与数据页验收 | [14 v0.4 验收报告](docs/14-v0.4验收报告.md) |
-| 简中和英文测试 | [15 v0.5 验收报告](docs/15-v0.5验收报告.md) |
-| 控件调度与原生保存 | [16 控件执行设计](docs/16-控件执行设计.md) |
-| 控件联动和往返验证 | [17 v0.6 验收报告](docs/17-v0.6验收报告.md) |
-| 补全、跳转及分析流程 | [18 智能编辑设计](docs/18-智能编辑设计.md) |
-| 智能编辑与回归测试 | [19 v0.7 验收报告](docs/19-v0.7验收报告.md) |
-| 带结果副本与 R2025a 往返验证 | [20 v0.8 验收报告](docs/20-v0.8验收报告.md) |
+| Windows x64 desktop | Isolated installation, offline editor and R2025a Engine tests |
+| Linux x64 | Offline tests and packaging in WSL Ubuntu 24.04 |
+| macOS Apple Silicon | CI configuration and path tests only. Native validation pending |
+| Remote SSH / WSL extension host / browser | Full execution unsupported or unverified |
 
-## 目录导览
+- Only trusted local documents are editable. Direct save is limited to validated R2025a layouts without historical results. Keep backups. Use a clean copy for protected output layouts. Unknown structures may be read-only.
+- **Save Copy with Results** creates a new R2025a file. Review exclusions first. Current text, labeled warnings and failures precede static figures within each block. Historical and stale output is excluded. Individual statement ordering is unavailable.
+- Use MATLAB for Live Tasks and local-function execution. Keep control flow within a single code block. Unmounted content may be absent from browser text search. Fast scrolling briefly shows plain code previews.
+- See [platform details](docs/22-跨平台兼容性.md) and [acceptance notes](docs/24-v0.9验收报告.md) for evidence and remaining gaps.
 
-| 目录 | 用途 |
-|---|---|
-| `src/` | 扩展宿主、Custom Editor、MLX 读写、执行与语言服务 |
-| `shared/` | 文档模型、编辑器与 Engine 消息契约 |
-| `webview/src/` | 编辑器组件、渲染、状态和样式 |
-| `python/bridge/`、`matlab/+mlxbridge/` | Engine 子进程和 MATLAB 辅助函数 |
-| `tests/`、`python/tests/`、`matlab/tests/` | 样本、单元、集成、往返和端到端测试 |
-| `rust/` | 预留性能优化实验 |
-| `scripts/`、`resources/` | 工程脚本、图标和主题 |
+## Develop and verify
 
-开发前阅读 [协作约定](AGENTS.md)。完成阶段后更新 [开发进度](docs/08-开发进度.md) 和 [变更记录](CHANGELOG.md)。
+Run `npm ci` and press F5 to debug. `npm run ci` runs offline unit and platform checks, type checking, packaging, VSIX verification and local history review. For Windows desktop tests, set `VSCODE_EXECUTABLE` and provide the v0.8.0 and v0.9.0 VSIX files at the repository root. Run `npm run test:installed` or add `-- --engine` with the Chinese language pack, `MATLAB_ROOT`, demo files and Engine installed. See [benchmarks](benchmark/README.md), [contribution notes](CONTRIBUTING.md) and [security guidance](SECURITY.md).
+
+Next steps include native macOS and Linux testing, more MLX round trips and a distribution decision before v1.0. See the [roadmap](docs/03-分阶段开发计划.md) and [release checklist](docs/23-GitHub公开检查清单.md). The project remains **UNLICENSED**. [Third-party notices](THIRD_PARTY_NOTICES.md) cover bundled components.

@@ -11,6 +11,7 @@ delete process.env.ELECTRON_RUN_AS_NODE;
 const argv=process.argv.slice(2), version=argv[0]||'0.9.0';
 if(!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Expected a version number');
 const runs=Number(argv[1]||10);
+const indexOnly=argv.includes('--index');
 const collect=argv.includes('--collect');
 const startup=collect||argv.includes('--startup');
 mkdirSync('test-results',{recursive:true});
@@ -30,7 +31,7 @@ for(const [key,bytes] of Object.entries(unzipSync(readFileSync('matlab-live-scri
     writeFileSync(file,bytes);
 }
 const stats=new PerformanceRecorder(),failures=[];
-const persist=()=>writeFileSync(log,JSON.stringify({version,startup,collect,samples,failures,summary:stats.summary(),raw:stats.values},null,2));
+const persist=()=>writeFileSync(log,JSON.stringify({version,startup,collect,indexOnly,samples,failures,summary:stats.summary(),raw:stats.values},null,2));
 const signal=join(driver,'next'),event=join(driver,'event');
 async function until(check,timeout=60000){
     const end=Date.now()+timeout;
@@ -75,6 +76,48 @@ async function interact(page,frame){
         await page.keyboard.press('Backspace');
     }
 }
+async function workspaceIndex(page,frame){
+    await frame.locator('.cell .cm-content').first().click();
+    const press=key=>page.keyboard.press(key);
+    await press('Control+End');
+    await press('Enter');
+    const start=performance.now();
+    await page.keyboard.insertText('probe4999');
+    const option=frame.locator('.cm-completionLabel').filter({hasText:'probe4999'});
+    await until(async()=>{
+        await press('Control+Space');
+        try{await option.waitFor({timeout:300});return true;}catch{return false;}
+    },90000);
+    stats.add('workspace.cold',performance.now()-start);
+    for(let i=0;i<30;i++){
+        await press('Escape');
+        await option.waitFor({state:'detached',timeout:2000});
+        await frame.evaluate(()=>{
+            window.indexLatency=undefined;
+            const start=e=>{
+                if(e.code!=='Space')return;
+                document.removeEventListener('keydown',start,true);
+                const t=performance.now();
+                const observer=new MutationObserver(()=>{
+                    if(document.querySelector('.cm-completionLabel')?.textContent==='probe4999'){
+                        window.indexLatency=performance.now()-t;
+                        observer.disconnect();
+                    }
+                });
+                observer.observe(document.body,{subtree:true,childList:true});
+            };
+            document.addEventListener('keydown',start,true);
+        });
+        await press('Control+Space');
+        await option.waitFor({timeout:3000});
+        stats.add('workspace.warm',await frame.evaluate(()=>window.indexLatency));
+    }
+    await press('Escape');
+    await press('ArrowLeft');
+    await press('F12');
+    await page.locator('.tab').filter({hasText:'probe4999.m'}).first().waitFor({timeout:12000});
+    console.log('PASS workspace function completion and definition');
+}
 async function run(round){
     const profile=join(root,'profile'+round);
     mkdirSync(join(profile,'User'),{recursive:true});
@@ -96,6 +139,14 @@ async function run(round){
         stats.add('activation',info);
         const memory=async()=>app.evaluate(({app})=>app.getAppMetrics().reduce((s,p)=>s+p.memory.workingSetSize,0)/1024);
         const base=await memory();
+        if(indexOnly){
+            await response('small');
+            const f=await until(async()=>{
+                for(const f of page.frames())if(await f.locator('.cell .cm-content').count().catch(()=>0))return f;
+            });
+            await workspaceIndex(page,f);
+            return;
+        }
         const sequence=startup?['small'] : Object.keys(samples);
         if(!round)sequence.push(...Array(20-sequence.length).fill('small'));
         for(const [index,name] of sequence.entries()){
