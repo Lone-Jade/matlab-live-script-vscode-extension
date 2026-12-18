@@ -83,13 +83,14 @@ function serializeBlock(b:Block, old:Block|undefined, source:string, el?:Element
 }
 
 import {history} from './History';
+import {affected} from '../../language/Dependencies';
 
 export class Writer {
     private prior?:ReturnType<typeof history>;
     assessSave(blocks:Block[]){
-        const exec=(list:Block[])=>list.filter(b=>b.kind==='code'||b.kind==='break');
-        const uncertain=this.prior&&!isDeepStrictEqual(exec(this.doc.blocks),exec(blocks));
-        return {reason:this.copyOnly||(uncertain?ui.resultFormat:undefined),drop:new Set<number>()};
+        const invalid=this.prior?affected(this.doc.blocks,blocks):new Set<number>();
+        const drop=new Set(this.prior?.groups.filter(g=>invalid?.has(g.id)).map(g=>g.id));
+        return {reason:this.copyOnly||(!invalid?ui.unsafeHistory:undefined),drop};
     }
     private constructor(readonly original:Uint8Array, readonly doc:ParsedDocument, private source:string,
         private body:Element, readonly copyOnly?:string) {}

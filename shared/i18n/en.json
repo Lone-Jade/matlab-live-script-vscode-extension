@@ -1,4 +1,7 @@
 {
+  "unsafeHistory": "Cannot verify all dependencies or output locations.",
+  "removeHistory": "Save and remove stale outputs",
+  "removedCells": "Stale outputs in code blocks",
   "startTimeout": "MATLAB startup timed out. Check the license and retry.",
   "selectVersion": "Select version",
   "versionSettings": "Settings",

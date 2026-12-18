@@ -1,4 +1,7 @@
 {
+  "unsafeHistory": "无法确认所有代码依赖或输出位置。",
+  "removeHistory": "保存并清除失效输出",
+  "removedCells": "以下代码块的历史输出已失效",
   "startTimeout": "MATLAB 启动超时，请检查授权后重试。",
   "selectVersion": "选择版本",
   "versionSettings": "设置",

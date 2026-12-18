@@ -159,7 +159,12 @@ class MlxDocument implements vscode.CustomDocument {
         this.writing = true;
         const blocks = this.blocks;
         try {
-            const {reason}=this.writer.assessSave(blocks);
+            const {reason,drop}=this.writer.assessSave(blocks);
+            if(!reason && drop.size){
+                const list=blocks.filter(b=>b.kind==='code').flatMap((b,i)=>drop.has(b.id)?[i+1]:[]);
+                const ok=await vscode.window.showWarningMessage(ui.removedCells+' · '+list.join(', '),{modal:true},ui.removeHistory);
+                if(!ok)throw new vscode.CancellationError();
+            }
             if (reason) {
                 const choice = await vscode.window.showWarningMessage(reason+tr('. The original will be kept. The copy will not include saved results.'),{modal:true},tr('Save a Copy Without Results'));
                 if (!choice) throw new vscode.CancellationError();
@@ -168,6 +173,7 @@ class MlxDocument implements vscode.CustomDocument {
                     throw new vscode.CancellationError();
                 }
             }
+            if(this.closed||this.blocks!==blocks||!vscode.workspace.isTrusted)throw new vscode.CancellationError();
             const bytes = await this.writer.encode(blocks,!!reason);
             await writeLocal(target.fsPath,bytes,saveAs ? undefined : {hash:this.hash,backups:this.backups},()=>token.isCancellationRequested);
             if (!saveAs) { this.hash = digest(bytes); this.saved = blocks; }

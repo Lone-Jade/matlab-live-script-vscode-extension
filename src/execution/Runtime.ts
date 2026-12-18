@@ -6,6 +6,7 @@ import { ui } from '../../shared/i18n';
 import { tr } from '../l10n';
 import { position, type Preview } from '../../shared/protocol/Data';
 import { randomUUID } from 'node:crypto';
+import {affected} from '../language/Dependencies';
 import { isDeepStrictEqual } from 'node:util';
 import type { Block } from '../../shared/model/Document';
 import { busy, type CellResult, type RuntimeState, type Scope } from '../../shared/protocol/Runtime';
@@ -113,6 +114,7 @@ export class Runtime {
         // of paragraph indexes, including when Markdown expands on save.
         const executable=blocks?.filter(b=>b.kind==='code'||b.kind==='break'||b.kind==='unknown'||b.locked);
         if (!reload && executable && isDeepStrictEqual(executable,this.executable)) return;
+        const previous=this.executable;
         this.executable=executable;
         this.pending?.abort();
         this.scheduler.cancel();
@@ -131,6 +133,12 @@ export class Runtime {
         }
         if (!Object.keys(this.state.results).length) return;
         const results:RuntimeState['results'] = reload?{}:this.invalidate();
+        if(!reload && previous && executable && !busy(this.state.phase)){
+            const changed=affected(previous,executable);
+            if(changed)for(const [id,result] of Object.entries(this.state.results)){
+                if(!changed.has(+id))results[+id]=result;
+            }
+        }
         if (blocks) {
             const ids = new Set(blocks.filter(b=>b.kind==='code').map(b=>b.id));
             for (const [id,result] of Object.entries(results)) {
