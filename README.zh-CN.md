@@ -1,6 +1,8 @@
 # MATLAB Live Script for VS Code
 
-**v0.10.1 本地构建**　可在运行时侧栏为每份文档选择 MATLAB 版本。多个会话依次启动，就绪后可并行运行。
+**v0.11.0**　R2024b 和 R2025a 同版保存、智能保留历史输出及双向转换副本。
+
+**v0.11.0 本地构建**　可在运行时侧栏为每份文档选择 MATLAB 版本。多个会话依次启动，就绪后可并行运行。
 
 在 VS Code 中开发 MATLAB 脚本、阅读和编辑二进制 Live Script，并用真实 MATLAB 会话执行代码。本项目独立维护，普通 .m 文件的运行与语言服务建议使用 MathWorks 官方扩展。
 
@@ -18,15 +20,15 @@
 
 从源码构建时，在项目根目录用 Node.js 24 和 npm 依次运行 `npm ci` 和 `npm run package`。安装包不纳入 Git。已有安装包可跳过构建。
 
-在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.10.1.vsix`。安装后打开本地 .mlx 文件。离线阅读和编辑无需 Python、MATLAB 或 MathWorks 官方扩展。
+在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.11.0.vsix`。安装后打开本地 .mlx 文件。离线阅读和编辑无需 Python、MATLAB 或 MathWorks 官方扩展。
 
 如果首次冷启动时 VS Code 已经显示二进制文本提示，等窗口加载后关闭并重开文件，或在标签页右键选择“重新打开方式” → “MATLAB Live Script Editor”。更多操作见 [编辑器使用说明](resources/README.md)。
 
-命令面板选择“MATLAB Live Script: 新建空白 MLX”，或点击现有文档的代码与正文进行编辑。仅受信任工作区的本地文件可编辑。仅对通过结构检查的 R2025a 无结果文件开放直接保存。含历史输出时仍可另存无结果副本。
+命令面板选择“MATLAB Live Script: 新建空白 MLX”，或点击现有文档的代码与正文进行编辑。仅受信任工作区的本地文件可编辑。仅对通过结构检查的 R2024b、R2025a 无结果或受支持的历史结果文件开放直接保存。含历史输出时仍可另存无结果副本。
 
 ## 另存带结果副本
 
-使用 R2025a 会话在支持的 R2025a 文档中运行一个或多个块，待会话就绪后点击“另存带结果副本”。核对将保存和排除的项目，选择尚不存在的文件名。新标签会显示副本，原标签及未保存修改保留。详见[保存说明](resources/README.md#另存带结果副本)。
+使用匹配的会话在支持的 R2024b、R2025a 文档中运行一个或多个块，待会话就绪后点击“另存带结果副本”。核对将保存和排除的项目，选择尚不存在的文件名。新标签会显示副本，原标签及未保存修改保留。详见[保存说明](resources/README.md#另存带结果副本)。
 
 ## MATLAB Runtime
 
@@ -75,7 +77,7 @@
 
 本扩展采用 [MIT 许可证](LICENSE)。随包组件保留各自的[第三方许可](THIRD_PARTY_NOTICES.md)。运行 MATLAB 代码需另行安装 MATLAB 并取得相应授权。
 
-使用 `npm run ci` 执行离线测试、平台测试、类型检查、打包及审查。准备 0.9.0 和 0.10.1 两个 VSIX 并指定 `VSCODE_EXECUTABLE`，运行 `npm run test:installed` 验证隔离安装。按[双版本复测说明](docs/26-v0.10验收报告.md)配置后追加 `-- --versions` 验证切换。完整的 `-- --engine` 还需要中文语言包、演示文件、MATLAB 和本机 Engine。性能测试见[复测说明](benchmark/README.md)。
+使用 `npm run ci` 执行离线测试、平台测试、类型检查、打包及审查。准备 0.10.1 和 0.11.0 两个 VSIX 并指定 `VSCODE_EXECUTABLE`，运行 `npm run test:installed` 验证隔离安装。按[双版本复测说明](docs/26-v0.10验收报告.md)配置后追加 `-- --versions` 验证切换。完整的 `-- --engine` 还需要中文语言包、演示文件、MATLAB 和本机 Engine。性能测试见[复测说明](benchmark/README.md)。
 
 ## 文档索引
 

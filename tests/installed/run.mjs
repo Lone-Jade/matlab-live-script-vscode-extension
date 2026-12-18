@@ -46,7 +46,7 @@ check();
 install(version);
 cli('--uninstall-extension',id);
 check();
-install('0.9.0');
+install('0.10.1');
 install(version);
 console.log('PASS clean install, uninstall, reinstall and upgrade');
 if(!process.argv.includes('--cli')){
