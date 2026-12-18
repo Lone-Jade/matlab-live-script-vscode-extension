@@ -1,4 +1,5 @@
 {
+  "objectGuard": "请保留受保护对象及原有顺序。",
   "convert": "另存转换副本…",
   "conversion": "保留原件。副本仅包含可保留的历史结果，不写入当前会话的新输出。",
   "convertTo": "目标 MATLAB 版本",

@@ -1,5 +1,6 @@
 import { type ControlScope, persistentScope } from './ControlPolicy';
 import { ui } from '../i18n';
+import {checkObjects} from './Markdown';
 import type { Block, Control } from './Document';
 
 export type Edit =
@@ -74,6 +75,7 @@ export function applyEdit(blocks: Block[], edit: Edit, nextId: number): Block[] 
     const b = list[index];
     if (!b && !(edit.op === 'insert' && edit.id === -1)) throw Error(ui.missingBlock);
     if (edit.op !== 'insert' && b.locked) throw Error(b.locked);
+    if(b?.objects?.length && (edit.op==='remove'||edit.op==='duplicate'))throw Error(ui.objectGuard);
     const requireCode = () => { if (b.kind !== 'code') throw Error(ui.needCode); };
     function model(scope:ControlScope) {
         if (!persistentScope(scope)) throw Error(ui.controlLocked);
@@ -107,7 +109,10 @@ export function applyEdit(blocks: Block[], edit: Edit, nextId: number): Block[] 
             if (typeof edit.text !== 'string' || edit.text.length > 8_000_000 || /\r/.test(edit.text))
                 throw Error(ui.badText);
             if (b.kind === 'code') list[index] = changeCode(b,edit.text);
-            else if (b.markdown !== undefined) list[index] = { ...b, markdown:edit.text };
+            else if (b.markdown !== undefined) {
+                checkObjects(edit.text,b.objects);
+                list[index] = { ...b, markdown:edit.text };
+            }
             else throw Error(ui.readOnlyParagraph);
             break;
         case 'configure': {

@@ -29,6 +29,8 @@ export interface Block {
     runs: Run[];
     content: string;
     markdown?: string;
+    // Native fragments stay in the original package, never in client-supplied XML.
+    objects?: {token:string; child:number}[];
     locked?: string;
     controls?: Control[];
     outputIds: number[];

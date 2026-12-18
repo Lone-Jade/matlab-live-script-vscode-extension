@@ -19,6 +19,24 @@ md.inline.ruler.before('escape','formula',(state,silent)=>{
     return true;
 });
 
+md.inline.ruler.before('link','native_object',(state,silent)=>{
+    if(state.src[state.pos]!=='[')return false;
+    const match=/^\[\[mlx:\d+\.\d+\]\]/.exec(state.src.slice(state.pos,state.posMax));
+    if(!match)return false;
+    if(!silent)state.push('native_object','',0).content=match[0];
+    state.pos+=match[0].length;
+    return true;
+});
+md.renderer.rules.native_object=(tokens,i)=>'<code class="native-object">'+md.utils.escapeHtml(tokens[i].content)+'</code>';
+
+export function checkObjects(text:string,objects:{token:string}[]=[]){
+    const refs=text.match(/\[\[mlx:\d+\.\d+\]\]/g)??[];
+    if(refs.length!==objects.length||refs.some((s,i)=>s!==objects[i].token))throw Error(ui.objectGuard);
+    if(!refs.length)return;
+    const nodes=md.parse(text,{}).flatMap(t=>t.children??[]).filter(t=>t.type==='native_object');
+    if(nodes.length!==refs.length||nodes.some((n,i)=>n.content!==refs[i]))throw Error(ui.objectGuard);
+}
+
 export function xml(text:string) {
     return text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
         .replaceAll('"','&quot;').replaceAll('\n','&#10;').replaceAll('\t','&#9;');
@@ -27,7 +45,7 @@ export const cdata = (s:string) => '<![CDATA[' + s.replaceAll(']]>',']]]]><![CDA
 const run = (text:string, props='') => '<w:r>'+(props ? '<w:rPr>'+props+'</w:rPr>' : '')+
     '<w:t>'+text+'</w:t></w:r>';
 
-function inline(tokens:Token[]) {
+function inline(tokens:Token[],resolve?:(token:string)=>string) {
     let strong = false, em = false, result = '';
     for (const t of tokens) {
         const style = (strong ? '<w:b/>' : '') + (em ? '<w:i/>' : '');
@@ -44,6 +62,10 @@ function inline(tokens:Token[]) {
                 break;
             }
             case 'link_close': result += '</w:hyperlink>'; break;
+            case 'native_object':
+                if(!resolve || strong || em)throw Error(ui.objectGuard);
+                result+=resolve(t.content);
+                break;
             case 'formula':
                 if (!t.content || t.content.length > 8192) throw Error(ui.formulaLength);
                 if (t.markup === '$$' && tokens.length !== 1) throw Error(ui.formulaSpacing);
@@ -57,7 +79,7 @@ function inline(tokens:Token[]) {
 }
 
 // Convert one editable Markdown cell into one or more native paragraphs.
-export function richXml(source:string) {
+export function richXml(source:string,resolve?:(token:string)=>string) {
     const tokens = md.parse(source,{});
     let list = 0, style = 'text', output = '';
     for (const t of tokens) {
@@ -76,7 +98,7 @@ export function richXml(source:string) {
             case 'inline':
                 output += '<w:p><w:pPr><w:pStyle w:val="'+style+'"/>'+
                     (list ? '<w:numPr><w:numId w:val="'+list+'"/></w:numPr>' : '')+
-                    '</w:pPr>'+inline(t.children ?? [])+'</w:p>';
+                    '</w:pPr>'+inline(t.children ?? [],resolve)+'</w:p>';
                 break;
             default: throw Error(ui.previewOnly+' · '+t.type);
         }

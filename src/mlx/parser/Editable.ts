@@ -79,7 +79,16 @@ export function describeBlock(b: Block, el: Element, xml:string) {
         const prefix = b.style === 'heading3' ? '#### ' : b.style === 'ListParagraph' ?
             (child(child(props,'numPr'),'numId')?.attrs.get('val') === '2' ? '1. ' : '- ') :
             ({title:'# ',heading:'## ',subheading:'### ',text:'',break:''})[b.kind];
-        const text = el.children.filter(n=>n.name!=='pPr').map(inline).join('');
+        const text = el.children.map((n,index)=>{
+            if(n.name==='pPr')return '';
+            try{return inline(n);}catch{
+                // Preserve unsupported run formatting, including color and underline.
+                if(n.ns!==W||n.name!=='r'||!child(n,'t')||n.children.some(x=>!['t','rPr'].includes(x.name)))throw Error();
+                const token='[[mlx:'+b.id+'.'+index+']]';
+                (b.objects??=[]).push({token,child:index});
+                return token;
+            }
+        }).join('');
         b.markdown = prefix + text.replace(/^(\d+)([.)]) /,'$1\\$2 ').replace(/^- /,'\\- ');
     } catch {
         b.locked = tr('Protected native content is preserved.');

@@ -3,7 +3,7 @@ import { zipSync,unzipSync } from 'fflate';
 import {blankPackage,type Release} from '../package/Blank';
 import { isDeepStrictEqual } from 'node:util';
 import type { Block, Control, ParsedDocument } from '../../../shared/model/Document';
-import { cdata, richXml, xml } from '../../../shared/model/Markdown';
+import { cdata, checkObjects, richXml, xml } from '../../../shared/model/Markdown';
 import { literal } from '../../../shared/model/Editing';
 import { child, parseXml, type Element } from '../parser/Xml';
 import { MC, properties } from '../parser/Editable';
@@ -59,7 +59,13 @@ function serializeBlock(b:Block, old:Block|undefined, source:string, el?:Element
     if (el && old && (old.locked || isDeepStrictEqual(old,b))) return source.slice(el.start,el.end);
     if (b.kind === 'break') return '<w:p><w:pPr><w:sectPr/></w:pPr></w:p>';
     if (b.markdown !== undefined) {
-        const rich = richXml(b.markdown);
+        checkObjects(b.markdown,old?.objects);
+        const rich = richXml(b.markdown,token=>{
+            const ref=old?.objects?.find(o=>o.token===token);
+            const node=ref&&el?.children[ref.child];
+            if(!node)throw Error(ui.objectGuard);
+            return source.slice(node.start,node.end);
+        });
         // Keep paragraph properties (e.g. alignment) for a single unchanged style.
         const props = el && child(el,'pPr');
         if (props && old?.style !== 'ListParagraph' && rich.indexOf('<w:p>',1) < 0 &&
@@ -161,7 +167,7 @@ export class Writer {
         const current=await this.encode(blocks);
         const input=unzipSync(current);
         const source=await new TypeScriptMlxCodec().readPackage(current);
-        if(source.blocks.some(b=>b.locked||b.kind==='unknown'))throw Error(ui.resultFormat);
+        if(source.blocks.some(b=>b.locked||b.objects?.length||b.kind==='unknown'))throw Error(ui.resultFormat);
         const body=Buffer.from(input[documentPath]).toString().split('<w:body>')[1].split('</w:body>')[0];
         parts[documentPath]=Buffer.from(Buffer.from(parts[documentPath]).toString()
             .replace(/<w:body>[\s\S]*<\/w:body>/,()=>'<w:body>'+body+'</w:body>'));

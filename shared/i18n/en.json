@@ -1,4 +1,5 @@
 {
+  "objectGuard": "Keep protected objects in their original order.",
   "convert": "Convert copy…",
   "conversion": "Source file stays unchanged. Includes saved history only. Excludes current session output.",
   "convertTo": "Target MATLAB release",
