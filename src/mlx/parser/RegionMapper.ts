@@ -26,7 +26,7 @@ export function resolveRegions(blocks: Block[], regions: Region[], outputCount: 
     const spans=nativeSpans(blocks);
     let index=0;
     const matches = ordered.map(r => {
-        if(release==='R2025a' && !r.source) {
+        if((release==='R2025a'||release==='R2024b') && !r.source) {
             while(index<spans.length && spans[index].end<r.start) index++;
             const span=spans[index];
             return span && span.start<=r.start && r.start<=r.end && r.end<=span.end ? [span.block.id]:[];

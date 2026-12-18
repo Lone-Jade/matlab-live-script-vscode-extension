@@ -82,7 +82,15 @@ function serializeBlock(b:Block, old:Block|undefined, source:string, el?:Element
     return patch(source.slice(el.start,el.end),edits,el.start);
 }
 
+import {history} from './History';
+
 export class Writer {
+    private prior?:ReturnType<typeof history>;
+    assessSave(blocks:Block[]){
+        const exec=(list:Block[])=>list.filter(b=>b.kind==='code'||b.kind==='break');
+        const uncertain=this.prior&&!isDeepStrictEqual(exec(this.doc.blocks),exec(blocks));
+        return {reason:this.copyOnly||(uncertain?ui.resultFormat:undefined),drop:new Set<number>()};
+    }
     private constructor(readonly original:Uint8Array, readonly doc:ParsedDocument, private source:string,
         private body:Element, readonly copyOnly?:string) {}
 
@@ -108,8 +116,15 @@ export class Writer {
                 child(meta,'version')?.text.trim().startsWith(doc.release==='R2024b'?'24.2.':'25.1.');
             if (!consistent || doc.diagnostics.length || doc.blocks.some(b=>b.locked||b.kind==='unknown'))
                 copyOnly = tr('This version or structure has not been verified');
-            const output = doc.outputs.length || doc.regions.length ? '' : await pkg.xml(outputPath);
+            const output = await pkg.xml(outputPath);
             const clean = /^<embeddedOutputs><metaData><evaluationState>manual<\/evaluationState><layoutState>code<\/layoutState><outputStatus>ready<\/outputStatus>(?:<splitterState><proportion>[\d.]+<\/proportion><\/splitterState>)?<\/metaData><outputArray type="array"\/><regionArray type="array"\/><\/embeddedOutputs>$/;
+            if(!copyOnly && doc.outputs.length){
+                try {
+                    const writer=new Writer(bytes,doc,source,body);
+                    writer.prior=history(output,doc);
+                    return writer;
+                }catch{ /* unsupported layouts stay copy-only */ }
+            }
             if (doc.outputs.length || doc.regions.length || !clean.test(output.replace(/^<\?xml[^>]+>\s*/, '').trim()))
                 copyOnly = tr('The original contains saved results or other output settings');
             return new Writer(bytes,doc,source,body,copyOnly);
@@ -118,7 +133,8 @@ export class Writer {
 
     async encode(blocks:Block[], cleanCopy=false) {
         if (!cleanCopy && isDeepStrictEqual(blocks,this.doc.blocks)) return this.original;
-        if (!cleanCopy && this.copyOnly) throw Error(this.copyOnly+tr('. Save a copy without results.'));
+        const {reason}=this.assessSave(blocks);
+        if (!cleanCopy && reason) throw Error(reason+tr('. Save a copy without results.'));
         return this.build(blocks,cleanCopy);
     }
 
@@ -141,7 +157,8 @@ export class Writer {
             }
         } finally { pkg.close(); }
         parts[documentPath] = Buffer.from(result);
-        const saved=items && serializeResults(Buffer.from(parts[outputPath]).toString(),blocks,parseDocument(result).blocks,items);
+        const saved=items ? serializeResults(Buffer.from(parts[outputPath]).toString(),blocks,parseDocument(result).blocks,items)
+            : cleanCopy ? undefined : this.prior?.render(blocks,parseDocument(result).blocks,this.assessSave(blocks).drop);
         if(saved) {
             if(Buffer.byteLength(saved.xml)>limits.xml) throw Error(tr('XML part too large.'));
             parts[outputPath]=Buffer.from(saved.xml);

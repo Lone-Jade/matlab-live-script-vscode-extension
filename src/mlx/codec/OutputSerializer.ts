@@ -23,7 +23,7 @@ function serialize(item:SavedItem, number:number, line:number) {
 }
 
 // Only replace the two arrays and the status of known manual, code-visible layouts.
-function metadata(source:string) {
+export function metadata(source:string) {
     const root=parseXml(source), meta=child(root,'metaData');
     if(root.name!=='embeddedOutputs'||!meta||root.ns||root.children.map(n=>n.name).join()!=='metaData,outputArray,regionArray' ||
         !root.children.slice(1).every(n=>n.attrs.get('type')==='array'&&n.children.every(c=>c.name==='element')))

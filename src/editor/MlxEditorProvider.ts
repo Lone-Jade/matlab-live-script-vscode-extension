@@ -159,15 +159,16 @@ class MlxDocument implements vscode.CustomDocument {
         this.writing = true;
         const blocks = this.blocks;
         try {
-            if (this.writer.copyOnly) {
-                const choice = await vscode.window.showWarningMessage(this.writer.copyOnly+tr('. The original will be kept. The copy will not include saved results.'),{modal:true},tr('Save a Copy Without Results'));
+            const {reason}=this.writer.assessSave(blocks);
+            if (reason) {
+                const choice = await vscode.window.showWarningMessage(reason+tr('. The original will be kept. The copy will not include saved results.'),{modal:true},tr('Save a Copy Without Results'));
                 if (!choice) throw new vscode.CancellationError();
                 if (!saveAs) {
                     await createCopy(await this.writer.encode(blocks,true),tr('Save a Copy Without Results'));
                     throw new vscode.CancellationError();
                 }
             }
-            const bytes = await this.writer.encode(blocks,!!this.writer.copyOnly);
+            const bytes = await this.writer.encode(blocks,!!reason);
             await writeLocal(target.fsPath,bytes,saveAs ? undefined : {hash:this.hash,backups:this.backups},()=>token.isCancellationRequested);
             if (!saveAs) { this.hash = digest(bytes); this.saved = blocks; }
         } finally { this.writing = false; }
