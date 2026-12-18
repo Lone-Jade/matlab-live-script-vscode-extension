@@ -6,7 +6,7 @@ import { cdata, richXml, xml } from '../../../shared/model/Markdown';
 import { literal } from '../../../shared/model/Editing';
 import { child, parseXml, type Element } from '../parser/Xml';
 import { MC, properties } from '../parser/Editable';
-import { emptyOutput } from '../package/Blank';
+import { emptyOutput, nativeRelease } from '../package/Blank';
 import { OpcPackage } from '../package/OpcPackage';
 import { TypeScriptMlxCodec } from './TypeScriptMlxCodec';
 import { parseDocument } from '../parser/DocumentParser';
@@ -102,7 +102,12 @@ export class Writer {
                 /<!--|<\?(?!xml )/.test(source) || body.text.trim() || doc.entries.some(p=>/signature/i.test(p)))
                 throw Error(tr('Unverified container or signature. This document is read-only.'));
             let copyOnly:string|undefined;
-            if (doc.release !== 'R2025a' || doc.blocks.some(b=>b.locked)) copyOnly = tr('This version or structure has not been verified');
+            const info='metadata/mwcorePropertiesReleaseInfo.xml';
+            const meta=pkg.entries.has(info)?parseXml(await pkg.xml(info)):undefined;
+            const consistent=nativeRelease(doc.release) && child(meta,'release')?.text.trim()===doc.release &&
+                child(meta,'version')?.text.trim().startsWith(doc.release==='R2024b'?'24.2.':'25.1.');
+            if (!consistent || doc.diagnostics.length || doc.blocks.some(b=>b.locked||b.kind==='unknown'))
+                copyOnly = tr('This version or structure has not been verified');
             const output = doc.outputs.length || doc.regions.length ? '' : await pkg.xml(outputPath);
             const clean = /^<embeddedOutputs><metaData><evaluationState>manual<\/evaluationState><layoutState>code<\/layoutState><outputStatus>ready<\/outputStatus>(?:<splitterState><proportion>[\d.]+<\/proportion><\/splitterState>)?<\/metaData><outputArray type="array"\/><regionArray type="array"\/><\/embeddedOutputs>$/;
             if (doc.outputs.length || doc.regions.length || !clean.test(output.replace(/^<\?xml[^>]+>\s*/, '').trim()))
@@ -146,7 +151,8 @@ export class Writer {
         const check = await new TypeScriptMlxCodec().readPackage(bytes);
         const codes = (bs:Block[]) => bs.filter(b=>b.kind==='code').map(b=>[b.content,
             b.controls?.map(c=>[c.type,c.start,c.end,c.data]) ?? []]);
-        if (!isDeepStrictEqual(codes(blocks),codes(check.blocks)) || (!saved && (check.outputs.length || check.regions.length)))
+        if (check.release!==this.doc.release || check.diagnostics.length ||
+            !isDeepStrictEqual(codes(blocks),codes(check.blocks)) || (!saved && (check.outputs.length || check.regions.length)))
             throw Error(tr('Verification failed. No file was written.'));
         saved?.verify(check);
         const verify = await OpcPackage.open(bytes);
