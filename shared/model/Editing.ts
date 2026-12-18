@@ -3,7 +3,10 @@ import { ui } from '../i18n';
 import {checkObjects} from './Markdown';
 import type { Block, Control } from './Document';
 
+import {validGrid,validPicture} from './Media';
+import type {Picture} from './Document';
 export type Edit =
+    | {op:'media';id:number;picture?:Picture;grid?:string[][];update?:boolean}
     | { op: 'change'; id: number; text: string }
     | { op: 'insert'; id: number; kind: 'code' | 'text' | 'break' }
     | { op: 'remove' | 'duplicate'; id: number }
@@ -73,7 +76,7 @@ export function applyEdit(blocks: Block[], edit: Edit, nextId: number): Block[] 
     const list = blocks.slice();
     const index = list.findIndex(b => b.id === edit.id);
     const b = list[index];
-    if (!b && !(edit.op === 'insert' && edit.id === -1)) throw Error(ui.missingBlock);
+    if (!b && !((edit.op==='insert'||edit.op==='media'&&!edit.update)&&edit.id===-1))throw Error(ui.missingBlock);
     if (edit.op !== 'insert' && b.locked) throw Error(b.locked);
     if(b?.objects?.length && (edit.op==='remove'||edit.op==='duplicate'))throw Error(ui.objectGuard);
     const requireCode = () => { if (b.kind !== 'code') throw Error(ui.needCode); };
@@ -86,6 +89,15 @@ export function applyEdit(blocks: Block[], edit: Edit, nextId: number): Block[] 
         return text;
     }
     switch (edit.op) {
+        case 'media': {
+            const {grid,picture}=edit;
+            if(picture?!validPicture(picture)||!!grid:!grid||!validGrid(grid))throw Error(picture?ui.badPicture:ui.badGrid);
+            if(edit.update){
+                if(!b||!(b.picture&&picture&&b.picture.uri===picture.uri||b.grid&&grid))throw Error(ui.badEdit);
+                list[index]={...b,picture,grid};
+            }else list.splice(index+1,0,{id:nextId,kind:'text',style:'text',content:'',runs:[],outputIds:[],picture,grid});
+            break;
+        }
         case 'insert': {
             const kind = edit.kind;
             if (!['text','code','break'].includes(kind)) throw Error(ui.badBlock);
@@ -167,6 +179,7 @@ export function applyEdit(blocks: Block[], edit: Edit, nextId: number): Block[] 
         }
         default: throw Error(ui.badEdit);
     }
+    if(list.length>blocks.length&&list.reduce((n,b)=>n+(b.picture?.uri.length??0),0)>34*1024*1024)throw Error(ui.badPicture);
     if (list.length > 20000) throw Error(ui.blockLimit);
     return list;
 }

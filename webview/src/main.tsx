@@ -11,6 +11,7 @@ import { busy, writableResults, type RuntimeRequest, type RuntimeState, type Sco
 import { Controls } from './components/Controls';
 import { Markdown } from './components/Markdown';
 import { RichEditor } from './editors/RichEditor';
+import {Media,MediaTools} from './editors/Media';
 import React, { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Block, Output, ReaderView } from '../../shared/model/Document';
@@ -263,6 +264,7 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
             {view.readOnly ? <span title={view.readOnly} className="read"><Icon name="lock"/>{t.ro}</span> : <>
                 <button className="primary" onClick={()=>insert('code')}><Icon name="plus"/>{t.code}</button>
                 <button onClick={()=>insert('text')}><Icon name="plus"/>Markdown</button>
+                <MediaTools id={view.blocks.some(b=>b.id===active)?active:view.blocks.at(-1)?.id??-1} send={send}/>
                 <button onClick={()=>insert('break')}><Icon name="plus"/>{t.section}</button>
                 <span className="divider"/>
                 <button className="run" disabled={running || !codes.length} title="Ctrl+Alt+Enter" onClick={()=>run('all')}>▷ {t.runAll}</button>
@@ -357,7 +359,7 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
                                 onKeyDown={e=>{if (!disabled && e.key==='Enter') setEditing(id);}}>
                                 <Markdown source={markdown}/>
                             </div>}
-                        </> : <TextBlock block={block}/>}
+                        </> : block.picture||block.grid ? <Media {...{block,disabled,send}}/> : <TextBlock block={block}/>}
                         {block.locked && !block.content.startsWith('Live Task') && <small className="hint">{block.locked}</small>}
                     </article>}
                     {runtime?.results[id] && <Result result={runtime.results[id]} runtime={runtime}/>}

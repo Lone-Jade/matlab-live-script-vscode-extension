@@ -22,7 +22,10 @@ export interface Run {
     italic?: boolean;
     link?: boolean;
 }
+export interface Picture {uri:string;width:number;height:number}
 export interface Block {
+    picture?:Picture;
+    grid?:string[][];
     id: number;
     kind: 'title' | 'heading' | 'subheading' | 'text' | 'code' | 'break' | 'unknown';
     style: string;

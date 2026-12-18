@@ -1,4 +1,10 @@
 {
+  "badPicture": "请使用 6 MiB、1600 万像素以内的 PNG 或 JPEG。",
+  "badGrid": "仅支持 1–100 行、1–30 列的普通表格。",
+  "picture": "图片",
+  "tableInsert": "表格",
+  "rowLabel": "行",
+  "colLabel": "列",
   "visual": "可视化",
   "listItems": "列表",
   "objectGuard": "请保留受保护对象及原有顺序。",

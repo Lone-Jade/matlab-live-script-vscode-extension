@@ -1,4 +1,10 @@
 {
+  "badPicture": "Use PNG or JPEG up to 6 MiB and 16 MP.",
+  "badGrid": "Use a simple 1–100 row, 1–30 column table.",
+  "picture": "Image",
+  "tableInsert": "Table",
+  "rowLabel": "Row",
+  "colLabel": "Column",
   "visual": "Visual",
   "listItems": "List",
   "objectGuard": "Keep protected objects in their original order.",

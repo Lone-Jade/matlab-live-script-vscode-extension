@@ -55,3 +55,25 @@ for(const release of releases)it(release+' remaps history and converts verified 
     const remove=applyEdit(changed,{op:'change',id:1,text:'disp(1)'},4);
     sample(release,'Pruned',await edit.encode(remove));
 });
+for(const release of releases)it(release+' embeds images and editable cells',async()=>{
+    const raw=blankPackage(release),d=await read(raw),w=await Writer.open(raw,d);
+    let b=applyEdit(d.blocks,{op:'change',id:0,text:'x = 2;'},1);
+    b=applyEdit(b,{op:'insert',id:0,kind:'text'},1);
+    b[1].markdown='模型 $x^2$';
+    const uri='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const jpeg='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD8qqKKKAP/2Q==';
+    for(const [i,u] of [uri,uri,jpeg].entries())
+        b=applyEdit(b,{op:'media',id:i+1,picture:{uri:u,width:80,height:60}},i+2);
+    const grid=[['中文','<B>'],['5','value']];
+    b=applyEdit(b,{op:'media',id:4,grid},5);
+    const bytes=await w.encodeWithResults(b,new Map([[0,[{text:'two\n'}]]]));
+    const doc=await read(bytes);
+    expect(doc.blocks[5].grid).toEqual(grid);
+    expect(doc.entries.filter(p=>p.startsWith('media/'))).toHaveLength(2);
+    expect(()=>applyEdit(b,{op:'media',id:4,picture:{uri:'file://x',width:5,height:2}},6)).toThrow();
+    const resized=applyEdit(doc.blocks,{op:'media',update:true,id:2,picture:{uri,width:64,height:50}},6);
+    const changed=applyEdit(resized,{op:'remove',id:3},6);
+    const saved=await (await Writer.open(bytes,doc)).encode(changed);
+    expect((await read(saved)).blocks[2].picture?.width).toBe(64);
+    sample(release,'Media',saved);
+});

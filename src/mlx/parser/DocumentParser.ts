@@ -1,5 +1,6 @@
 import { tr } from '../../l10n';
 import { describeBlock } from './Editable';
+import {readGrid} from './Grid';
 import type { Block, Run } from '../../../shared/model/Document';
 import { W, child, parseXml, type Element } from './Xml';
 
@@ -62,6 +63,8 @@ export function parseDocument(xml: string) {
         } else if (node.ns === W && ['sdt', 'sdtContent'].includes(node.name)) {
             for (const sub of node.children) if (sub.name !== 'sdtPr') visit(sub);
         } else if (node.ns !== W || node.name !== 'sectPr') {
+            const grid=readGrid(node,xml);
+            if(grid){append('text','text');blocks.at(-1)!.grid=grid;return;}
             append('unknown', node.name);
             describeBlock(blocks.at(-1)!, node, xml);
         }

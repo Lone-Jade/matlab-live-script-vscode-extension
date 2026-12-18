@@ -183,3 +183,7 @@ mjx-container[display="true"] { display: block; text-align: center; margin: 14px
 .visual:focus {outline:1px solid var(--vscode-focusBorder);outline-offset:-1px}
 .rich-tools { flex-wrap:wrap; gap:4px; height:auto; }
 .native-object {padding:2px 5px; border-radius:4px; background:var(--vscode-textCodeBlock-background); color:var(--vscode-textLink-foreground);}
+.grid-editor { overflow:auto; padding-block:10px; }
+.grid-editor table { border-collapse:collapse; margin-top:8px; }
+.grid-editor td { border:1px solid var(--vscode-panel-border); }
+.grid-editor input { padding:6px; border:0; color:inherit; background:transparent; }

@@ -90,6 +90,8 @@ function serializeBlock(b:Block, old:Block|undefined, source:string, el?:Element
 }
 
 import {history} from './History';
+import {pictureWriter} from './Pictures';
+import {gridXml} from '../parser/Grid';
 import {affected} from '../../language/Dependencies';
 
 export class Writer {
@@ -181,8 +183,6 @@ export class Writer {
 
     private async build(blocks:Block[], cleanCopy:boolean, items?:ResultSnapshot) {
         const {source,body} = this;
-        const content = blocks.map(b=>serializeBlock(b,this.doc.blocks[b.id],source,body.children[b.id])).join('');
-        const result = source.slice(0,body.start+8)+content+source.slice(body.end-9);
         const parts:Record<string,Uint8Array> = Object.create(null);
         const pkg = await OpcPackage.open(this.original);
         try {
@@ -191,6 +191,20 @@ export class Writer {
                 parts[entry.fileName] = await pkg.bytes(path);
             }
         } finally { pkg.close(); }
+        const picture=pictureWriter(parts);
+        const content=blocks.map(b=>{
+            const old=this.doc.blocks[b.id],el=body.children[b.id];
+            if(b.grid)return gridXml(b.grid);
+            if(b.picture&&!isDeepStrictEqual(old,b)){
+                if(old?.picture?.uri===b.picture.uri&&el){
+                    return source.slice(el.start,el.end).replace(/(w:name="(width|height)" w:val=")\d+"/g,
+                        (_,start,k:'width'|'height')=>start+b.picture![k]+'"');
+                }
+                return picture(b.picture);
+            }
+            return serializeBlock(b,old,source,el);
+        }).join('');
+        const result=source.slice(0,body.start+8)+content+source.slice(body.end-9);
         parts[documentPath] = Buffer.from(result);
         const saved=items ? serializeResults(Buffer.from(parts[outputPath]).toString(),blocks,parseDocument(result).blocks,items)
             : cleanCopy ? undefined : this.prior?.render(blocks,parseDocument(result).blocks,this.assessSave(blocks).drop);
@@ -203,7 +217,8 @@ export class Writer {
         const check = await new TypeScriptMlxCodec().readPackage(bytes);
         const codes = (bs:Block[]) => bs.filter(b=>b.kind==='code').map(b=>[b.content,
             b.controls?.map(c=>[c.type,c.start,c.end,c.data]) ?? []]);
-        if (check.release!==this.doc.release || check.diagnostics.length ||
+        const media=(bs:Block[])=>bs.filter(b=>b.grid||b.picture).map(b=>b.grid??b.picture);
+        if (!isDeepStrictEqual(media(check.blocks),media(blocks))||check.release!==this.doc.release || check.diagnostics.length ||
             !isDeepStrictEqual(codes(blocks),codes(check.blocks)) || (!saved && (check.outputs.length || check.regions.length)))
             throw Error(tr('Verification failed. No file was written.'));
         saved?.verify(check);

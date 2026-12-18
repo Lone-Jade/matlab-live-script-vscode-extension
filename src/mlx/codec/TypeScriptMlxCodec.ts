@@ -4,6 +4,7 @@ import { OpcPackage } from '../package/OpcPackage';
 import { safeName } from '../validation/PackageValidator';
 import { parseXml, value } from '../parser/Xml';
 import { parseDocument } from '../parser/DocumentParser';
+import {loadPictures} from './Pictures';
 import { parseOutputs } from '../parser/OutputParser';
 import { resolveRegions } from '../parser/RegionMapper';
 
@@ -32,7 +33,9 @@ export class TypeScriptMlxCodec implements IMlxCodec {
             }
             const source = paths.get('document');
             if (!source) throw new Error(tr('Missing MATLAB document relationship.'));
-            const body = parseDocument(await zip.xml(source));
+            const xml=await zip.xml(source);
+            const body = parseDocument(xml);
+            if(source==='matlab/document.xml')await loadPictures(zip,body.blocks,xml);
             const doc: ParsedDocument = {
                 ...body, entries, release: '', version: '', images: new Map(),
                 outputs: [], regions: [], unassigned: []

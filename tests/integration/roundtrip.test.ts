@@ -40,7 +40,7 @@ for(const release of ['R2024b','R2025a']){
                     part.text+=b.kind==='text'?md.replace(/^\$([^$]+)\$$/,(_,eq)=>'$$'+eq+'$$'):md;
                     part.outputs.push(...b.outputIds);
                 }
-                const actual={blocks,
+                const actual={blocks,media:d.blocks.filter(b=>b.grid||b.picture).map(b=>b.grid??b.picture),
                     outputs:d.outputs,images:[...d.images],regions:d.regions};
                 if(before)expect(actual,file).toEqual(before);
                 before=actual;
