@@ -8,7 +8,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {_electron as electron} from 'playwright-core';
 
 delete process.env.ELECTRON_RUN_AS_NODE;
-const argv=process.argv.slice(2), version=argv[0]||'0.9.0';
+const argv=process.argv.slice(2), version=argv[0]||JSON.parse(readFileSync('package.json')).version;
 if(!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Expected a version number');
 const runs=Number(argv[1]||10);
 const indexOnly=argv.includes('--index');
@@ -137,8 +137,17 @@ async function run(round){
         await (await app.browserWindow(page)).evaluate(w=>w.setSize(1400,920));
         const info=await until(()=>{try{return JSON.parse(readFileSync(event)).activation;}catch{}});
         stats.add('activation',info);
-        const memory=async()=>app.evaluate(({app})=>app.getAppMetrics().reduce((s,p)=>s+p.memory.workingSetSize,0)/1024);
-        const base=await memory();
+        const sample=async()=>app.evaluate(({app})=>{
+            const sizes={total:0};
+            for(const p of app.getAppMetrics()){
+                const mib=p.memory.workingSetSize/1024;
+                sizes[p.type]=(sizes[p.type]??0)+mib;
+                sizes.total+=mib;
+            }
+            return sizes;
+        });
+        const memory=async()=>(await sample()).total;
+        const initial=await sample(),base=initial.total;
         if(indexOnly){
             await response('small');
             const f=await until(async()=>{
@@ -161,7 +170,11 @@ async function run(round){
             const key=cycle?'cycle':name;
             stats.add(key+'.open',performance.now()-t);
             stats.add(key+'.editors',await f.locator('.cm-editor').count());
-            let peak=await memory();
+            const first=await sample();
+            for(const type of new Set([...Object.keys(initial),...Object.keys(first)])){
+                if(type!=='total')stats.add(key+'.workingSet.'+type,(first[type]??0)-(initial[type]??0));
+            }
+            let peak=first.total;
             if(!cycle && name!=='small'){
                 const frames=await f.evaluate(async()=>{
                     const dt=[];let prev=performance.now();

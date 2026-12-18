@@ -11,6 +11,7 @@ export const BlockState=createContext<BlockViewState|undefined>(undefined);
 // One pair of observers per reader. Chromium's native scroll anchoring keeps
 // the visible block fixed while measured placeholders above it change size.
 export class ViewportManager {
+    constructor(private readonly overscan=1) {}
     private nodes=new Map<Element,{state:BlockViewState;show:(value:boolean)=>void}>();
     private observer?:IntersectionObserver;
     private sizes=new ResizeObserver(entries=>{
@@ -23,7 +24,7 @@ export class ViewportManager {
         this.observer?.disconnect();
         this.observer=new IntersectionObserver(entries=>{
             for(const e of entries) this.nodes.get(e.target)?.show(e.isIntersecting);
-        },{rootMargin:innerHeight+'px 0px'});
+        },{rootMargin:Math.round(innerHeight*this.overscan)+'px 0px'});
         for(const el of this.nodes.keys()) this.observer.observe(el);
     };
     watch(el:Element,state:BlockViewState,show:(value:boolean)=>void){

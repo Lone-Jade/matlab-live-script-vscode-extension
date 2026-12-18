@@ -6,7 +6,9 @@
 !THIRD_PARTY_NOTICES.md
 !dist/extension.cjs
 !dist/web/reader.js
+!dist/web/main.js
 !dist/web/Formula.js
+!dist/web/MarkdownLanguage.js
 !dist/web/reader.css
 !resources/runtime.js
 !resources/runtime.css

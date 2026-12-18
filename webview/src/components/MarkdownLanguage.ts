@@ -1,0 +1,2 @@
+import {markdown} from '@codemirror/lang-markdown';
+export const grammar = markdown();

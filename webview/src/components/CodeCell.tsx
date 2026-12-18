@@ -8,7 +8,7 @@ import { keymap, highlightActiveLine } from '@codemirror/view';
 import { bracketMatching, indentUnit, indentService } from '@codemirror/language';
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
-import { markdown } from '@codemirror/lang-markdown';
+import { StateEffect } from '@codemirror/state';
 import { useRef } from 'react';
 import { EditorView, lineNumbers } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
@@ -90,7 +90,7 @@ export function CodeCell({content,onChange,md=false,language,issues}:{
                 EditorView.cspNonce.of(document.getElementById('root')!.dataset.nonce!),
                 EditorState.readOnly.of(!editable),EditorView.editable.of(editable),
                 EditorView.contentAttributes.of({tabindex:'0','aria-label':md ? t.mdSource : t.matlabCode}),
-                md ? [markdown(),EditorView.lineWrapping] : [lineNumbers(),matlabIndent,matlab],
+                md ? EditorView.lineWrapping : [lineNumbers(),matlabIndent,matlab],
                 syntaxHighlighting(colors),bracketMatching(),highlightSelectionMatches(),
                 editable ? [closeBrackets(),indentUnit.of('    '),highlightActiveLine()] : [],
                 language?intelligence(()=>context.current!,editable):[],
@@ -101,6 +101,10 @@ export function CodeCell({content,onChange,md=false,language,issues}:{
             ]
         });
         view.current = editor;
+        // Keep input available while the optional Markdown grammar loads offline.
+        if(md) void import('./MarkdownLanguage').then(({grammar})=>{
+            if(view.current===editor) editor.dispatch({effects:StateEffect.appendConfig.of(grammar)});
+        }).catch(()=>{ /* Plain text editing still works. */ });
         last.current=content;
         if(saved?.horizontal) editor.scrollDOM.scrollLeft=saved.horizontal;
         const remove=language && register(language.id,editor);
