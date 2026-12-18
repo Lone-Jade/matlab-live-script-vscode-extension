@@ -37,7 +37,7 @@ Inspect text, warnings, errors and static figures inline. Open a matrix or table
 
 | Platform | Verification |
 |---|---|
-| Windows x64 desktop | Isolated installation, offline editor and R2025a Engine tests |
+| Windows x64 desktop | Isolated installation, offline editor and [R2024b and R2025a Engine tests](docs/25-双版本运行测试.md) with explicit paths |
 | Linux x64 | Offline tests and packaging in WSL Ubuntu 24.04 |
 | macOS Apple Silicon | CI configuration and path tests only. Native validation pending |
 | Remote SSH / WSL extension host / browser | Full execution unsupported or unverified |
@@ -51,4 +51,8 @@ Inspect text, warnings, errors and static figures inline. Open a matrix or table
 
 Run `npm ci` and press F5 to debug. `npm run ci` runs offline unit and platform checks, type checking, packaging, VSIX verification and local history review. For Windows desktop tests, set `VSCODE_EXECUTABLE` and provide the v0.8.0 and v0.9.0 VSIX files at the repository root. Run `npm run test:installed` or add `-- --engine` with the Chinese language pack, `MATLAB_ROOT`, demo files and Engine installed. See [benchmarks](benchmark/README.md), [contribution notes](CONTRIBUTING.md) and [security guidance](SECURITY.md).
 
-Next steps include native macOS and Linux testing, more MLX round trips and a distribution decision before v1.0. See the [roadmap](docs/03-分阶段开发计划.md) and [release checklist](docs/23-GitHub公开检查清单.md). The project remains **UNLICENSED**. [Third-party notices](THIRD_PARTY_NOTICES.md) cover bundled components.
+Next steps include native macOS and Linux testing, more MLX round trips and a distribution decision before v1.0. See the [roadmap](docs/03-分阶段开发计划.md) and [release checklist](docs/23-GitHub公开检查清单.md).
+
+## License
+
+The extension is available under the [MIT License](LICENSE). Bundled dependencies retain their [third-party licenses](THIRD_PARTY_NOTICES.md). Running MATLAB code requires a separate MATLAB installation and license.

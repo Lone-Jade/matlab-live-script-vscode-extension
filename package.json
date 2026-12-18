@@ -5,7 +5,11 @@
   "description": "%description%",
   "version": "0.9.0",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Lone-Jade/matlab-live-script-vscode-extension.git"
+  },
   "engines": {
     "vscode": "^1.96.0"
   },
@@ -114,7 +118,7 @@
     "test": "vitest run tests/unit",
     "test:integration": "npm run build && node tests/integration/run.mjs",
     "test:ui": "npm run build && node tests/e2e/reader.mjs",
-    "package": "npm run typecheck && npm run build && vsce package --no-dependencies --readme-path resources/README.md --changelog-path resources/CHANGELOG.md --allow-missing-repository --skip-license",
+    "package": "npm run typecheck && npm run build && vsce package --no-dependencies --readme-path resources/README.md --changelog-path resources/CHANGELOG.md",
     "test:smart": "npm run build && node tests/e2e/smart.mjs",
     "test:controls": "npm run build && node tests/e2e/controls.mjs",
     "test:output": "npm run build && node tests/e2e/output.mjs",

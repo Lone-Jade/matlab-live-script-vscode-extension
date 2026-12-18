@@ -47,6 +47,9 @@ const pkg=JSON.parse(readFileSync('package.json'));
 const lock=JSON.parse(readFileSync('package-lock.json'));
 assert.equal(pkg.version,lock.version);
 assert.equal(pkg.version,lock.packages[''].version);
+assert.equal(pkg.license,'MIT');
+assert.equal(pkg.license,lock.packages[''].license);
+assert.ok(tracked.includes('LICENSE') && readFileSync('LICENSE','utf8').startsWith('MIT License'));
 const licenses={};
 for(const [path,item] of Object.entries(lock.packages)){
     if(!path)continue;

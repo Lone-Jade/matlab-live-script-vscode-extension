@@ -11,7 +11,7 @@ const zip=unzipSync(bytes,{filter:entry=>{
     seen.add(entry.name.toLowerCase());
     return true;
 }});
-const expected=['package.json','package.nls.json','package.nls.zh-cn.json','THIRD_PARTY_NOTICES.md',
+const expected=['package.json','package.nls.json','package.nls.zh-cn.json','LICENSE.txt','THIRD_PARTY_NOTICES.md',
     'dist/extension.cjs','dist/web/reader.js','dist/web/reader.css','dist/web/Formula.js',
     'resources/runtime.svg','resources/runtime.js','resources/runtime.css','resources/data.js','resources/data.css',
     'l10n/bundle.l10n.json','l10n/bundle.l10n.zh-cn.json','python/bridge/main.py','python/bridge/environment.py',
@@ -21,7 +21,7 @@ const manifest='extension.vsixmanifest';
 assert.deepEqual(Object.keys(zip).sort(),[manifest,'[Content_Types].xml',...expected.map(f=>'extension/'+f)].sort());
 assert.ok(Buffer.from(zip[manifest]).toString().includes('Version="'+pkg.version+'"'));
 for(const name of expected){
-    const path=({'readme.md':'resources/README.md','changelog.md':'resources/CHANGELOG.md'})[name]??name;
+    const path=({'readme.md':'resources/README.md','changelog.md':'resources/CHANGELOG.md','LICENSE.txt':'LICENSE'})[name]??name;
     const data=Buffer.from(zip['extension/'+name]);
     assert.ok(data.length && data.equals(readFileSync(path)),'Stale or empty VSIX file '+name);
     assert.ok(!/(?:[A-Z]:[\\/]+Users[\\/]|\/(?:Users|home)\/[^/]+\/|-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{32,})/i.test(data.toString()),'Review private data in '+name);

@@ -40,7 +40,7 @@
 
 | 环境 | 已测范围 |
 |---|---|
-| Windows x64 | Microsoft VS Code 桌面版，MATLAB R2025a，Python 3.11 |
+| Windows x64 | Microsoft VS Code 桌面版，Python 3.11，显式配置的 [R2024b 和 R2025a Engine](docs/25-双版本运行测试.md) |
 | WSL Ubuntu 24.04 x64 | 离线单测、路径测试、构建和打包 |
 | macOS Apple Silicon | 已准备 CI，未实机验证 |
 | Remote SSH、WSL 远程宿主和浏览器 | 不承诺完整执行支持 |
@@ -69,7 +69,7 @@
 
 实机测试用 `VSCODE_EXECUTABLE` 指定 Microsoft VS Code 可执行文件，用 `MATLAB_ROOT` 指定包含自带示例的 MATLAB 安装根目录。可设置同名环境变量，或将这两个键和路径字符串写入本地 `.local/test-paths.json`。环境变量优先。缺少示例时对应单测会跳过，实机测试需准备示例文件。扩展运行时不依赖这些路径。
 
-项目暂未选定公开分发许可证。随包组件的许可文本见 [第三方声明](THIRD_PARTY_NOTICES.md)。
+本扩展采用 [MIT 许可证](LICENSE)。随包组件保留各自的[第三方许可](THIRD_PARTY_NOTICES.md)。运行 MATLAB 代码需另行安装 MATLAB 并取得相应授权。
 
 使用 `npm run ci` 执行离线测试、平台测试、类型检查、打包及审查。使用 `npm run test:installed -- --engine` 本机验收，要求 0.8.0 和 0.9.0 两个 VSIX、VS Code、中文语言包、MATLAB 和本机 Engine。性能测试见[复测说明](benchmark/README.md)。
 

@@ -1,6 +1,6 @@
 # 23 GitHub 公开前检查
 
-**当前只允许本地试用。** 保留 private 与 UNLICENSED。没有在本阶段创建远端、推送、发布 Marketplace 或变更历史。
+项目源码采用 [MIT 许可证](../LICENSE)，目标仓库为 [Lone-Jade/matlab-live-script-vscode-extension](https://github.com/Lone-Jade/matlab-live-script-vscode-extension)。本轮只推送 main 分支，保留原有历史。npm 的 private 设置用于防止误发布。GitHub Release、标签、VSIX 和 Marketplace 发布均不在本次范围内。
 
 ## 已执行
 
@@ -12,7 +12,8 @@
 
 ## 公开前仍需完成
 
-- [ ] 决定项目许可证，核实历史样本、空白模板、参考项目、图标、标识和第三方分发条件，复核 [来源清单](09-参考项目与许可证.md)。保留独立维护说明。
+- [x] 确认项目采用 MIT 许可证，保留独立维护说明和第三方声明。
+- [ ] 分发二进制包前核实历史样本、空白模板、参考项目、图标、标识和第三方分发条件，复核 [来源清单](09-参考项目与许可证.md)。
 - [ ] 审阅 AGENTS.md、Git 作者身份、publisher 与历史匹配项。确认公开仓库名、维护者联系方式及私密漏洞报告渠道。
 - [ ] 人工复核截图和二进制资源，复查依赖安全公告与锁文件。当前审查不包含在线漏洞数据库检索。
 - [ ] 审批远端与公开方式后运行 GitHub 托管矩阵，补齐 macOS 实机与原生 Linux 桌面验证，明确 VS Code 最低版本实测范围。
