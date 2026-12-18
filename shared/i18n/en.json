@@ -1,4 +1,8 @@
 {
+  "convert": "Convert copy…",
+  "conversion": "Source file stays unchanged. Includes saved history only. Excludes current session output.",
+  "convertTo": "Target MATLAB release",
+  "convertOk": "Create converted copy",
   "unsafeHistory": "Cannot verify all dependencies or output locations.",
   "removeHistory": "Save and remove stale outputs",
   "removedCells": "Stale outputs in code blocks",
@@ -11,7 +15,7 @@
   "untestedRuntime": "Unverified release",
   "versionHint": "Select MATLAB for this document. Set the default in Settings.",
   "switchWarning": "Switch now? This clears this document's MATLAB variables and figures, marks results stale and turns off automatic execution.",
-  "noNativeResults": "Saving results requires an R2025a file and session.",
+  "noNativeResults": "Use the same release for the document and session (R2024b or R2025a).",
   "Queued": "Waiting to start",
   "copyDiagnostic": "Copy redacted report",
   "checkEnvironment": "Check Python, MATLAB root and Engine compatibility",
@@ -242,7 +246,7 @@
   "attention": "Notes",
   "reviewResults": "Check for sensitive data before sharing. The original will stay open.",
   "noResults": "No current results to save.",
-  "resultFormat": "Requires a supported R2025a document and layout.",
+  "resultFormat": "Requires a verified R2024b or R2025a layout.",
   "resultChanged": "The document or session changed. Review the results again.",
   "confirmResults": "Save New Copy",
   "selectEditor": "Select a Live Script editor first."

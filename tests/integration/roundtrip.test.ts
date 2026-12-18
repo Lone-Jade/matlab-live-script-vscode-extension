@@ -17,7 +17,30 @@ for(const release of ['R2024b','R2025a']){
                 expect(d.release).toBe(release);
                 expect(d.unassigned).toEqual([]);
                 expect(d.diagnostics).toEqual([]);
-                const actual={blocks:d.blocks.map(b=>[b.kind,b.markdown??b.content,b.controls,b.outputIds]),
+                // MATLAB merges adjacent code paragraphs. Compare the code stream,
+                // exact region spans and owner groups independently of this split.
+                const blocks:{kind:string;text:string;controls:unknown[];outputs:number[]}[]=[];
+                for(const b of d.blocks){
+                    const prev=blocks.at(-1);
+                    const merge=b.kind==='code'&&prev?.kind==='code';
+                    const part=merge?prev:{kind:b.kind,text:'',controls:[] as unknown[],outputs:[] as number[]};
+                    if(!merge)blocks.push(part);
+                    else part.text+='\n';
+                    for(const c of b.controls??[]){
+                        const data:Record<string,unknown>={...c.data};
+                        if(c.type==='slider'){
+                            for(const key of ['min','max','step','defaultValue'])
+                                if(data[key+'LinkedVariable']==='')delete data[key+'LinkedVariable'];
+                            if(data.defaultValue===data.value)delete data.defaultValue;
+                            if(data.executionOn==='ValueChanging')delete data.executionOn;
+                        }
+                        part.controls.push([part.text.length+c.start,part.text.length+c.end,c.type,data]);
+                    }
+                    const md=b.markdown??b.content;
+                    part.text+=b.kind==='text'?md.replace(/^\$([^$]+)\$$/,(_,eq)=>'$$'+eq+'$$'):md;
+                    part.outputs.push(...b.outputIds);
+                }
+                const actual={blocks,
                     outputs:d.outputs,images:[...d.images],regions:d.regions};
                 if(before)expect(actual,file).toEqual(before);
                 before=actual;

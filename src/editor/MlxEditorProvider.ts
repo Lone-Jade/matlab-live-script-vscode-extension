@@ -180,13 +180,39 @@ class MlxDocument implements vscode.CustomDocument {
         } finally { this.writing = false; }
     }
 
+    private async convert(revision:number){
+        const writer=this.writer;
+        const changed=()=>this.closed||!vscode.workspace.isTrusted||this.revision!==revision||this.writer!==writer;
+        if(!writer||changed()||this.writing)throw Error(ui.resultChanged);
+        this.writing=true;
+        try{
+            const target=writer.doc.release==='R2024b'?'R2025a':'R2024b';
+            const {drop,reason}=writer.assessSave(this.blocks);
+            if(reason)throw Error(reason);
+            if(!await vscode.window.showQuickPick([target],{title:ui.convertTo})||changed())return;
+            const bytes=await writer.convert(this.blocks,target);
+            if(changed())throw Error(ui.resultChanged);
+            const list=this.blocks.filter(b=>b.kind==='code').flatMap((b,i)=>drop.has(b.id)?[i+1]:[]);
+            const detail=ui.conversion+(list.length?'\n'+ui.removedCells+' · '+list.join(', '):'');
+            const ok=await vscode.window.showInformationMessage(writer.doc.release+' → '+target,{modal:true,detail},ui.convertOk);
+            if(!ok||changed())return;
+            const name=basename(this.uri.fsPath).replace(/\.mlx$/i,'-'+target+'.mlx');
+            const uri=await vscode.window.showSaveDialog({title:ui.convert,filters:{'Live Script':['mlx']},
+                defaultUri:vscode.Uri.joinPath(this.uri,'..',name)});
+            if(!uri||changed())return;
+            if(uri.scheme!=='file')throw Error(tr('Only local files are supported.'));
+            await writeLocal(uri.fsPath,bytes,undefined,changed);
+            await vscode.commands.executeCommand('vscode.openWith',uri,'matlabLiveScript.reader',{preview:false});
+        }finally{this.writing=false;}
+    }
+
     async saveResults(revision=this.revision) {
         const runtime=this.runtime, writer=this.writer;
         if(this.writing) throw Error(tr('A save is in progress.'));
         if(!writer || !runtime || !vscode.workspace.isTrusted || !writableResults(writer.doc.release,runtime.state.release))
             throw Error(ui.resultFormat);
         const state=runtime.state;
-        if(Object.values(state.results).some(r=>!r.stale && r.release!=='R2025a'))throw Error(ui.resultFormat);
+        if(Object.values(state.results).some(r=>!r.stale && r.release!==writer.doc.release))throw Error(ui.resultFormat);
         const changed=()=>this.closed || !!this.active || !vscode.workspace.isTrusted || this.revision!==revision ||
             this.writer!==writer || !runtime.idle || runtime.state.results!==state.results;
         if(!Object.keys(state.results).length) throw Error(ui.noResults);
@@ -292,6 +318,8 @@ class MlxDocument implements vscode.CustomDocument {
         } else if (input.type === 'refresh') {
             if (this.snapshot && this.blocks!==this.saved) return notice(tr('Save your changes or revert the file in VS Code first.'));
             await this.refresh();
+        } else if(input.type==='convert'){
+            try { await this.convert(input.revision); }catch(e){notice((e as Error).message);}
         } else if (input.type==='saveResults') {
             try { await this.saveResults(input.revision); }
             catch(e) { notice((e as Error).message); }

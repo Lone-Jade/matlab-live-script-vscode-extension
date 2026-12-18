@@ -1,5 +1,6 @@
 import { tr } from '../../l10n';
-import { zipSync } from 'fflate';
+import { zipSync,unzipSync } from 'fflate';
+import {blankPackage,type Release} from '../package/Blank';
 import { isDeepStrictEqual } from 'node:util';
 import type { Block, Control, ParsedDocument } from '../../../shared/model/Document';
 import { cdata, richXml, xml } from '../../../shared/model/Markdown';
@@ -87,6 +88,7 @@ import {affected} from '../../language/Dependencies';
 
 export class Writer {
     private prior?:ReturnType<typeof history>;
+    private verified=false;
     assessSave(blocks:Block[]){
         const invalid=this.prior?affected(this.doc.blocks,blocks):new Set<number>();
         const drop=new Set(this.prior?.groups.filter(g=>invalid?.has(g.id)).map(g=>g.id));
@@ -123,12 +125,15 @@ export class Writer {
                 try {
                     const writer=new Writer(bytes,doc,source,body);
                     writer.prior=history(output,doc);
+                    writer.verified=true;
                     return writer;
                 }catch{ /* unsupported layouts stay copy-only */ }
             }
             if (doc.outputs.length || doc.regions.length || !clean.test(output.replace(/^<\?xml[^>]+>\s*/, '').trim()))
                 copyOnly = tr('The original contains saved results or other output settings');
-            return new Writer(bytes,doc,source,body,copyOnly);
+            const writer=new Writer(bytes,doc,source,body,copyOnly);
+            writer.verified=!!consistent;
+            return writer;
         } finally { pkg.close(); }
     }
 
@@ -140,9 +145,32 @@ export class Writer {
     }
 
     async encodeWithResults(blocks:Block[], items:ResultSnapshot) {
-        if(this.doc.release!=='R2025a'||this.doc.diagnostics.length||blocks.some(b=>b.locked||b.kind==='unknown'))
+        if(!this.verified||this.doc.diagnostics.length||blocks.some(b=>b.locked||b.kind==='unknown'))
             throw Error(ui.resultFormat);
         return this.build(blocks,false,items);
+    }
+
+    async convert(blocks:Block[],target:Release){
+        if(!nativeRelease(target)||target===this.doc.release||!this.verified||this.assessSave(blocks).reason)
+            throw Error(ui.resultFormat);
+        const parts=unzipSync(blankPackage(target));
+        // Conversion starts from a fresh native container of the destination
+        // version. Reject additional parts rather than dropping their relations.
+        if(this.doc.entries.length!==Object.keys(parts).length||this.doc.entries.some(k=>!Object.hasOwn(parts,k)))
+            throw Error(ui.resultFormat);
+        const current=await this.encode(blocks);
+        const input=unzipSync(current);
+        const source=await new TypeScriptMlxCodec().readPackage(current);
+        if(source.blocks.some(b=>b.locked||b.kind==='unknown'))throw Error(ui.resultFormat);
+        const body=Buffer.from(input[documentPath]).toString().split('<w:body>')[1].split('</w:body>')[0];
+        parts[documentPath]=Buffer.from(Buffer.from(parts[documentPath]).toString()
+            .replace(/<w:body>[\s\S]*<\/w:body>/,()=>'<w:body>'+body+'</w:body>'));
+        parts[outputPath]=input[outputPath];
+        const bytes=zipSync(parts,{level:6});
+        const copy=await new TypeScriptMlxCodec().readPackage(bytes);
+        if(copy.release!==target||!sameContent(source,copy)||(await Writer.open(bytes,copy)).copyOnly)
+            throw Error(ui.resultFormat);
+        return bytes;
     }
 
     private async build(blocks:Block[], cleanCopy:boolean, items?:ResultSnapshot) {
@@ -182,4 +210,7 @@ export class Writer {
         } finally { verify.close(); }
         return bytes;
     }
+}
+function sameContent(a:ParsedDocument,b:ParsedDocument){
+    return isDeepStrictEqual([a.blocks,a.images,a.outputs,a.regions],[b.blocks,b.images,b.outputs,b.regions]);
 }

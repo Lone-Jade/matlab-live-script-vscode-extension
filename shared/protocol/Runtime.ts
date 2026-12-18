@@ -35,7 +35,7 @@ export interface RuntimeState {
     results:Record<number,CellResult>;
 }
 export const busy = (phase:Phase)=>phase==='Queued'||phase==='Starting'||phase==='Running'||phase==='Stopping';
-export const writableResults=(file?:string,session?:string)=>file==='R2025a' && session==='R2025a';
+export const writableResults=(file?:string,session?:string)=>(file==='R2025a'||file==='R2024b') && session===file;
 export type RuntimeRequest =
     | {type:'autoRun';enabled:boolean;revision:number}
     | {type:'button';id:number;index:number;revision:number}

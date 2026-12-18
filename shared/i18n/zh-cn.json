@@ -1,4 +1,8 @@
 {
+  "convert": "另存转换副本…",
+  "conversion": "保留原件。副本仅包含可保留的历史结果，不写入当前会话的新输出。",
+  "convertTo": "目标 MATLAB 版本",
+  "convertOk": "创建转换副本",
   "unsafeHistory": "无法确认所有代码依赖或输出位置。",
   "removeHistory": "保存并清除失效输出",
   "removedCells": "以下代码块的历史输出已失效",
@@ -11,7 +15,7 @@
   "untestedRuntime": "版本未验证",
   "versionHint": "为本份文档选择 MATLAB。默认版本可在设置中修改。",
   "switchWarning": "立即切换？本份文档的 MATLAB 变量和图窗将清空，旧结果标记为过期，控件自动运行关闭。",
-  "noNativeResults": "保存运行结果需要 R2025a 文档和 R2025a 会话。",
+  "noNativeResults": "保存结果需要文档与会话同版（R2024b 或 R2025a）。",
   "Queued": "等待启动",
   "copyDiagnostic": "复制脱敏报告",
   "checkEnvironment": "请检查 Python、MATLAB 根目录及 Engine 版本匹配情况",
@@ -242,7 +246,7 @@
   "attention": "注意",
   "reviewResults": "分享前请检查敏感信息。原件将保持打开。",
   "noResults": "没有可保存的有效结果。",
-  "resultFormat": "需要经过验证的 R2025a 文档和布局。",
+  "resultFormat": "需要经过验证的 R2024b 或 R2025a 文档和布局。",
   "resultChanged": "文档或会话已变化，请重新确认结果。",
   "confirmResults": "确认另存",
   "selectEditor": "请先选择 Live Script 编辑器。"
