@@ -1,6 +1,6 @@
 import type { ControlPolicy } from '../model/ControlPolicy';
 export type ExecutionOrigin='manual'|'button'|'control';
-export type Phase = 'Not Started'|'Starting'|'Ready'|'Running'|'Stopping'|'Disconnected'|'Error';
+export type Phase = 'Not Started'|'Queued'|'Starting'|'Ready'|'Running'|'Stopping'|'Disconnected'|'Error';
 export type Scope = 'cell'|'section'|'all';
 export interface Variable {
     name:string; kind:string; size:string; bytes:number; value:string;
@@ -9,6 +9,7 @@ export interface Snapshot { id:string; key:string; label:string }
 export const validImage = (id:unknown):id is string=>
     typeof id==='string' && /^[a-f0-9]{32}-\d+\.png$/.test(id);
 export interface CellResult {
+    release?:string;
     figures?:Snapshot[];
     unchangedFigures?:string[];
     issues?:('export'|'ui'|'limit')[];
@@ -33,7 +34,8 @@ export interface RuntimeState {
     since?:number;
     results:Record<number,CellResult>;
 }
-export const busy = (phase:Phase)=>phase==='Starting'||phase==='Running'||phase==='Stopping';
+export const busy = (phase:Phase)=>phase==='Queued'||phase==='Starting'||phase==='Running'||phase==='Stopping';
+export const writableResults=(file?:string,session?:string)=>file==='R2025a' && session==='R2025a';
 export type RuntimeRequest =
     | {type:'autoRun';enabled:boolean;revision:number}
     | {type:'button';id:number;index:number;revision:number}

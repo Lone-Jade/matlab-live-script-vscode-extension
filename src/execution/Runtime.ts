@@ -32,8 +32,12 @@ export function plan(blocks:Block[], scope:Scope, id:number) {
     return cells.map(b=>({id:b.id,source:b.content,ordinal:ordinals.get(b.id)!}));
 }
 
-type Launch = (exit:(e:Error)=>void)=>{bridge:Transport;root:string};
-const initial = ():RuntimeState=>({phase:'Not Started',variables:[],total:0,results:{}});
+import type {StartupQueue} from './StartupQueue';
+export type Launch = (exit:(e:Error)=>void)=>{bridge:Transport;root:string};
+export type Prepare = (signal:AbortSignal)=>Promise<Launch|undefined>;
+const initial = ():RuntimeState=>({phase:'Not Started',variables:[],total:0,results:{},
+    release:undefined,directory:undefined,autoRun:false,origin:undefined,current:undefined,
+    pendingControl:false,message:undefined,since:undefined,openFigures:[]});
 const reason = (e:unknown)=>e instanceof Error ? e.message : String(e);
 
 // Each CustomDocument owns exactly one runtime. Its panels share the same queue.
@@ -55,7 +59,10 @@ export class Runtime {
     setAutomatic(autoRun:boolean) {
         if (!autoRun) {
             this.scheduler.cancel();
-            if (this.state.origin==='control') this.stopRequested=true;
+            if (this.state.origin==='control') {
+                this.stopRequested=true;
+                this.pending?.abort();
+            }
         }
         this.update({autoRun});
     }
@@ -82,7 +89,9 @@ export class Runtime {
     }
     private shuttingDown?:Promise<void>;
 
-    constructor(readonly root:string,private launch:Launch,private notify:(s:RuntimeState)=>void) {}
+    private pending?:AbortController;
+    constructor(readonly root:string,private launch:Launch|{queue:StartupQueue;prepare:Prepare},
+        private notify:(s:RuntimeState)=>void) {}
 
     private update(change:Partial<RuntimeState>) {
         this.state = {...this.state,...change};
@@ -100,6 +109,7 @@ export class Runtime {
         const executable=blocks?.filter(b=>b.kind==='code'||b.kind==='break'||b.kind==='unknown'||b.locked);
         if (!reload && executable && isDeepStrictEqual(executable,this.executable)) return;
         this.executable=executable;
+        this.pending?.abort();
         this.scheduler.cancel();
         // Policy-only changes have no document revision of their own.
         this.revision = Math.max(revision,this.revision+1);
@@ -191,7 +201,7 @@ export class Runtime {
         void old?.shutdown();
     }
 
-    async start(cells:ReturnType<typeof plan>=[],origin:ExecutionOrigin='manual') {
+    async start(cells:ReturnType<typeof plan>=[],origin:ExecutionOrigin='manual',replace?:Prepare) {
         if (busy(this.state.phase) || this.refreshing || this.shuttingDown) return;
         this.scheduler.cancel();
         this.update({origin});
@@ -199,13 +209,62 @@ export class Runtime {
         const generation = this.generation;
         this.stopRequested = false;
         try {
-            if (!this.bridge) {
-                this.update({phase:'Starting',message:undefined});
-                const {bridge,root} = this.launch(e=>{if (generation===this.generation) this.fail(e);});
-                this.bridge = bridge;
-                const info = await bridge.call<{release:string;directory:string}>('connect',{root,directory:this.root});
-                if (generation!==this.generation) return;
-                this.update(info);
+            if (!this.bridge || replace) {
+                let launch=this.launch;
+                let release:(()=>void)|undefined;
+                const request=this.pending=new AbortController();
+                const previous=this.state.phase;
+                const cancelled=()=>request.signal.aborted||generation!==this.generation;
+                try {
+                    if(typeof launch!=='function'){
+                        this.update({phase:'Queued',message:undefined});
+                        release=await launch.queue.acquire(request.signal);
+                        if(!release||cancelled())return;
+                        const target=await (replace??launch.prepare)(request.signal);
+                        if(!target||cancelled())return;
+                        launch=target;
+                    }
+                    this.pending=undefined;
+                    if(replace && this.bridge){
+                        const old=this.bridge;
+                        this.bridge=undefined;
+                        this.update({...initial(),phase:'Stopping',results:this.invalidate(),policies:this.state.policies});
+                        this.images.clear();
+                        this.shuttingDown=old.shutdown();
+                        try {await this.shuttingDown;} finally {this.shuttingDown=undefined;}
+                        if(cancelled())return;
+                    }
+                    this.update({phase:'Starting',message:undefined});
+                    const {bridge,root} = launch(e=>{if (generation===this.generation) this.fail(e);});
+                    this.bridge = bridge;
+                    let timeout:NodeJS.Timeout|undefined;
+                    try {
+                        const info = await Promise.race([
+                            bridge.call<{release:string;directory:string}>('connect',{root,directory:this.root}),
+                            new Promise<never>((_,reject)=>{timeout=setTimeout(()=>reject(Error(ui.startTimeout)),180000);})
+                        ]);
+                        if (generation!==this.generation) return;
+                        this.update(info);
+                    } finally {clearTimeout(timeout);}
+                } catch(e) {
+                    if(this.pending===request && this.bridge) {
+                        this.update({message:reason(e)});
+                        return;
+                    }
+                    if(this.bridge && generation===this.generation){
+                        const closing=this.bridge.shutdown();
+                        this.bridge=undefined;
+                        if(reason(e)!==ui.startTimeout)await closing;
+                    }
+                    throw e;
+                } finally {
+                    if(this.pending===request){
+                        this.pending=undefined;
+                        if(generation===this.generation)this.update({phase:previous,origin:undefined});
+                    }
+                    release?.();
+                    this.scheduler.drain();
+                }
             }
             const bridge = this.bridge;
             this.update({message:undefined});
@@ -234,7 +293,7 @@ export class Runtime {
                 if (generation!==this.generation) return;
                 this.executionId = undefined;
                 if (this.state.results[cell.id]) {
-                    const done = {...result,elapsed:Date.now()-since,stale:version!==this.revision};
+                    const done = {...result,release:this.state.release,elapsed:Date.now()-since,stale:version!==this.revision};
                     this.update({openFigures,results:{...this.state.results,[cell.id]:done}});
                 }
                 if (result.status!=='success') {
@@ -254,6 +313,7 @@ export class Runtime {
 
     async stop() {
         this.scheduler.cancel();
+        if(this.pending){this.pending.abort();return;}
         const bridge = this.bridge;
         if (!bridge || !busy(this.state.phase) || this.state.phase==='Stopping') return;
         this.stopRequested = true;
@@ -295,11 +355,16 @@ export class Runtime {
 
     async close() {
         this.scheduler.cancel();
+        this.pending?.abort();
+        this.pending=undefined;
+        this.generation++;
         if (this.state.autoRun) this.setAutomatic(false);
         if (this.shuttingDown) return this.shuttingDown;
         const old = this.bridge;
-        if (!old) return;
-        this.generation++;
+        if (!old) {
+            this.update({...initial(),policies:this.state.policies,phase:'Disconnected',results:this.invalidate()});
+            return;
+        }
         this.bridge = undefined;
         this.executionId = undefined;
         this.update({phase:'Stopping'});

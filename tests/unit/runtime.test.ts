@@ -132,7 +132,7 @@ it('运行还未完成时终止会话，迟到的结果不覆盖关闭状态',as
     });
     const d = new Runtime('root',()=>({root:'',bridge:{call:call as any,shutdown:async()=>{}}}),()=>{});
     const work = d.start(plan(blocks,'all',-1));
-    await Promise.resolve();
+    await vi.waitFor(()=>expect(d.state.phase).toBe('Running'));
     await d.close();
     finish();
     await work;
