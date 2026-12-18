@@ -12,7 +12,7 @@ const zip=unzipSync(bytes,{filter:entry=>{
     return true;
 }});
 const expected=['package.json','package.nls.json','package.nls.zh-cn.json','LICENSE.txt','THIRD_PARTY_NOTICES.md',
-    'dist/extension.cjs','dist/web/reader.js','dist/web/main.js','dist/web/reader.css','dist/web/Formula.js','dist/web/MarkdownLanguage.js',
+    'dist/extension.cjs','dist/web/reader.js','dist/web/reader.css','dist/web/Formula.js','dist/web/MarkdownLanguage.js',
     'resources/runtime.svg','resources/runtime.js','resources/runtime.css','resources/data.js','resources/data.css',
     'l10n/bundle.l10n.json','l10n/bundle.l10n.zh-cn.json','python/bridge/main.py','python/bridge/environment.py',
     'python/bridge/figures.py','matlab/+mlxbridge/analyze.m','matlab/+mlxbridge/page.m','matlab/+mlxbridge/figures.m',
@@ -26,9 +26,8 @@ for(const name of expected){
     assert.ok(data.length && data.equals(readFileSync(path)),'Stale or empty VSIX file '+name);
     assert.ok(!/(?:[A-Z]:[\\/]+Users[\\/]|\/(?:Users|home)\/[^/]+\/|-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{32,})/i.test(data.toString()),'Review private data in '+name);
 }
-assert.ok(Buffer.from(zip['extension/dist/web/reader.js']).toString().includes('./main.js'));
-assert.ok(Buffer.from(zip['extension/dist/web/main.js']).toString().includes('import("./Formula.js")'));
-assert.ok(Buffer.from(zip['extension/dist/web/main.js']).toString().includes('import("./MarkdownLanguage.js")'));
+for (const part of ['Formula','MarkdownLanguage'])
+    assert.ok(Buffer.from(zip['extension/dist/web/reader.js']).toString().includes('import("./'+part+'.js")'));
 const report={file,entries:seen.size,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
 mkdirSync('test-results',{recursive:true});
 writeFileSync('test-results/vsix.json',JSON.stringify(report,null,2));

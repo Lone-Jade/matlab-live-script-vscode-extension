@@ -23,7 +23,7 @@ await build({
     define: { 'process.env.NODE_ENV': JSON.stringify('production') },
     build: {
         target: 'es2022', outDir: 'dist/web', watch: watch ? {} : null,
-        rollupOptions:{output:{chunkFileNames:'[name].js'}},
+        rollupOptions:{preserveEntrySignatures:false,output:{chunkFileNames:'[name].js'}},
         minify:'esbuild', lib: { entry: 'webview/src/main.tsx', formats: ['es'], name: 'MlxReader',
             fileName: () => 'reader.js', cssFileName: 'reader' }
     },

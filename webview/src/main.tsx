@@ -216,9 +216,19 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
         window.addEventListener('keydown',shortcut,true);
         return ()=>window.removeEventListener('keydown',shortcut,true);
     });
+    // A frame can fire before React commits a distant, previously unmounted
+    // cell. Child layout effects register CodeMirror before this effect runs.
+    const [destination,arrive]=useState<{id:number;target?:Target}>();
+    useLayoutEffect(()=>{
+        if(!destination)return;
+        if(destination.target)return reveal(destination.target);
+        const el=document.getElementById('block-'+destination.id);
+        el?.scrollIntoView({block:'center'});
+        el?.querySelector<HTMLElement>('.cm-content')?.focus();
+    },[destination]);
     function navigate(target:Target){
         hide(false);select(target.id);fold(old=>old.filter(id=>id!==target.id));
-        requestAnimationFrame(()=>reveal(target));
+        arrive({id:target.id,target});
     }
     useEffect(()=>{if(jump) navigate(jump);},[jump]);
     const toggle = (id:number)=>fold(folded.includes(id)?folded.filter(n=>n!==id):[...folded,id]);
@@ -241,11 +251,7 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
             const {detail} = event as CustomEvent<{id:number;md:boolean}>;
             const {id,md} = detail;
             select(id); setEditing(md?id:-1);
-            requestAnimationFrame(()=>{
-                const el = document.getElementById('block-'+id);
-                el?.scrollIntoView({block:'center'});
-                el?.querySelector<HTMLElement>('.cm-content')?.focus();
-            });
+            arrive({id});
         }
         window.addEventListener('focusBlock',focus);
         return ()=>window.removeEventListener('focusBlock',focus);

@@ -1,9 +1,16 @@
 import '../environment.mjs';
 import {spawnSync} from 'node:child_process';
 import {join,resolve,dirname} from 'node:path';
-import {mkdirSync,mkdtempSync,readdirSync,existsSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,readdirSync,existsSync,readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
+if(process.argv.includes('--versions')){
+    assert.ok(!process.argv.includes('--cli')&&!process.argv.includes('--engine'),'Run --versions separately');
+    for(const key of ['MLX_PYTHON','MLX_SECOND_PYTHON','MLX_EXPECT_RELEASE','MLX_SWITCH_RELEASE','MATLAB_ROOT'])
+        assert.ok(process.env[key]?.trim(),'Set '+key+' for --versions');
+    assert.notEqual(process.env.MLX_EXPECT_RELEASE,process.env.MLX_SWITCH_RELEASE);
+    process.env.MLX_PICK_RELEASE='1';
+}
 const exe=process.env.VSCODE_EXECUTABLE;
 assert.ok(exe && existsSync(exe),'Set VSCODE_EXECUTABLE to Microsoft Code.exe');
 const base=dirname(exe);
@@ -14,6 +21,7 @@ mkdirSync('.vscode-test',{recursive:true});
 const folder=mkdtempSync(resolve('.vscode-test/installed-'));
 const dir=join(folder,'extensions');
 const id='xiwei.matlab-live-script';
+const version=JSON.parse(readFileSync('package.json','utf8')).version;
 console.log('Isolated extensions',dir);
 function cli(...args){
     const r=spawnSync(exe,[entry,'--user-data-dir='+join(folder,'user'),'--extensions-dir='+dir,
@@ -32,17 +40,18 @@ function install(version){
     check(version);
 }
 check();
-install('0.10.0');
+install(version);
 cli('--uninstall-extension',id);
 check();
-install('0.10.0');
+install(version);
 cli('--uninstall-extension',id);
 check();
 install('0.9.0');
-install('0.10.0');
+install(version);
 console.log('PASS clean install, uninstall, reinstall and upgrade');
 if(!process.argv.includes('--cli')){
     const tests=['installed/offline'];
+    if(process.argv.includes('--versions'))tests.push('e2e/runtime --dark');
     if(process.argv.includes('--engine'))tests.push('e2e/reader --zh-cn','e2e/runtime --dark',
         'e2e/controls --zh-cn','e2e/smart --engine --dark','e2e/output --zh-cn','e2e/output --results --dark');
     for(const test of tests){

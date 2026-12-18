@@ -4,11 +4,13 @@
 
 在 VS Code 中开发 MATLAB 脚本、阅读和编辑二进制 Live Script，并用真实 MATLAB 会话执行代码。本项目独立维护，普通 .m 文件的运行与语言服务建议使用 MathWorks 官方扩展。
 
-**当前版本 v0.9.0**　大型文档按需显示编辑器和图形，离线加载公式，减少编辑与补全等待。使用“另存带结果副本”后，可在 MATLAB Live Editor 和 VS Code 中直接查看已保存的运行结果。支持离线阅读、编辑和受限保存，按需启动 MATLAB，运行代码块、原生分节或整个文档。新图形在对应代码块下显示，点击变量名可分页查看矩阵与表格。每份 .mlx 独立维护变量，分屏共享同一会话。普通 .m 文件仍由已有编辑器处理。
+首次运行自动使用唯一匹配环境，多个匹配环境首次选择并记住。设置 `matlabLiveScript.defaultRelease` 可指定默认版本，侧栏切换只影响当前文档。非标准安装路径和独立 Python 解释器可分别添加到 `matlabLiveScript.roots` 和 `matlabLiveScript.interpreters`。详见[配置说明](resources/README.md)。
+
+文档按需显示编辑器和图形，离线加载公式。支持离线阅读、编辑和受限保存，按需启动 MATLAB，运行代码块、原生分节或整个文档。新图形在对应代码块下显示，点击变量名可分页查看矩阵与表格。每份 .mlx 独立维护变量，分屏共享同一会话。普通 .m 文件仍由已有编辑器处理。
 
 扩展界面跟随 VS Code 显示语言，支持简体中文和英文，其他语言使用英文。通过命令面板的 `Configure Display Language` 切换并重启窗口。用户文档、图题、变量名及 MATLAB 输出保留原文。
 
-[English](README.md) · [验收报告](docs/24-v0.9验收报告.md)
+[English](README.md) · [验收报告](docs/26-v0.10验收报告.md)
 
 ![简体中文浅色主题下的阻尼振荡实验](docs/images/zh-cn-light.png)
 
@@ -24,7 +26,7 @@
 
 ## 另存带结果副本
 
-在支持的 R2025a 文档中运行一个或多个块，待会话就绪后点击“另存带结果副本”。核对将保存和排除的项目，选择尚不存在的文件名。新标签会显示副本，原标签及未保存修改保留。详见[保存说明](resources/README.md#另存带结果副本)。
+使用 R2025a 会话在支持的 R2025a 文档中运行一个或多个块，待会话就绪后点击“另存带结果副本”。核对将保存和排除的项目，选择尚不存在的文件名。新标签会显示副本，原标签及未保存修改保留。详见[保存说明](resources/README.md#另存带结果副本)。
 
 ## MATLAB Runtime
 
@@ -73,7 +75,7 @@
 
 本扩展采用 [MIT 许可证](LICENSE)。随包组件保留各自的[第三方许可](THIRD_PARTY_NOTICES.md)。运行 MATLAB 代码需另行安装 MATLAB 并取得相应授权。
 
-使用 `npm run ci` 执行离线测试、平台测试、类型检查、打包及审查。使用 `npm run test:installed -- --engine` 本机验收，要求 0.8.0 和 0.9.0 两个 VSIX、VS Code、中文语言包、MATLAB 和本机 Engine。性能测试见[复测说明](benchmark/README.md)。
+使用 `npm run ci` 执行离线测试、平台测试、类型检查、打包及审查。准备 0.9.0 和 0.10.0 两个 VSIX 并指定 `VSCODE_EXECUTABLE`，运行 `npm run test:installed` 验证隔离安装。按[双版本复测说明](docs/26-v0.10验收报告.md)配置后追加 `-- --versions` 验证切换。完整的 `-- --engine` 还需要中文语言包、演示文件、MATLAB 和本机 Engine。性能测试见[复测说明](benchmark/README.md)。
 
 ## 文档索引
 
@@ -101,7 +103,7 @@
 | 智能编辑与回归测试 | [19 v0.7 验收报告](docs/19-v0.7验收报告.md) |
 | 带结果副本与 R2025a 往返验证 | [20 v0.8 验收报告](docs/20-v0.8验收报告.md) |
 
-更多资料见[性能基准](docs/21-性能优化与基准测试.md)、[公开前检查](docs/23-GitHub公开检查清单.md)和[本地验收](docs/24-v0.9验收报告.md)。
+更多资料见[性能基准](docs/21-性能优化与基准测试.md)、[公开前检查](docs/23-GitHub公开检查清单.md)和[本地验收](docs/26-v0.10验收报告.md)。
 
 ## 目录导览
 

@@ -1,5 +1,5 @@
 import '../environment.mjs';
-import {processes} from '../platform/processes.cjs';
+import {runtimeProcesses} from '../platform/processes.cjs';
 import {extensionArgs} from '../e2e/language.mjs';
 import {mkdirSync,mkdtempSync,readFileSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
@@ -15,8 +15,6 @@ const workspace=join(root,'信号 演示');
 const target=join(workspace,'offline.mlx');
 generate(workspace,1);
 const largeOnly=process.argv.includes('--large');
-const baseline=processes();
-const check=()=>assert.deepEqual(processes().filter(pid=>!baseline.includes(pid)),[]);
 async function launch(mode,fn){
     const profile=join(root,mode);
     mkdirSync(join(profile,'User'),{recursive:true});
@@ -32,6 +30,7 @@ async function launch(mode,fn){
     if(mode==='restricted')args.push(workspace);
     else args.push('--disable-workspace-trust',workspace);
     const app=await electron.launch({executablePath:process.env.VSCODE_EXECUTABLE,args});
+    const owned=runtimeProcesses(app.process().pid);
     const page=await app.firstWindow();
     try {
         page.setDefaultTimeout(12000);
@@ -45,7 +44,7 @@ async function launch(mode,fn){
             throw Error('No reader for '+selector);
         }
         await fn({page,app,reader});
-        if(!largeOnly)check();
+        if(!largeOnly)assert.deepEqual(owned(),[]);
     }catch(e){
         await page.screenshot({path:'test-results/offline-failure.png'}).catch(()=>{});
         throw e;
@@ -62,9 +61,11 @@ if(!largeOnly)await launch('trusted',async({page,app,reader})=>{
     const code=f.locator('.cell .cm-content').first();
     await code.click();
     await page.keyboard.insertText('a=42;');
+    await code.filter({hasText:'42'}).waitFor();
     await page.waitForTimeout(500);
     await page.keyboard.press('Control+z');
     await code.filter({hasNotText:'42'}).waitFor();
+    await page.waitForTimeout(500);
     await page.keyboard.press('Control+y');
     await code.filter({hasText:'42'}).waitFor();
     await f.getByRole('button',{name:'Markdown'}).click();
@@ -108,15 +109,26 @@ await launch('trusted',async({page,reader})=>{
     await first.click();
     await page.keyboard.press('Control+Home');
     await page.keyboard.press('Shift+ArrowRight');
-    await many.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
-    await many.locator('.cm-content').filter({hasText:'y999'}).waitFor();
+    // CodeMirror scrolls its selection into view during the next measure cycle.
+    await many.waitForFunction(()=>window.getSelection()?.toString()==='s');
+    await many.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))));
+    // At narrow widths the toolbar wraps. Mounted blocks then grow beyond
+    // their estimates, moving the last block below the original scroll limit.
+    // Follow the changing bottom like a continuous scrollbar drag.
+    await many.waitForFunction(()=>{
+        const root=document.scrollingElement;
+        if(!root)return false;
+        if(root.scrollTop+root.clientHeight<root.scrollHeight-1){
+            window.scrollTo(0,root.scrollHeight);
+            return false;
+        }
+        return [...document.querySelectorAll('.cm-content')].some(el=>
+            el.textContent.includes('y999') && el.getBoundingClientRect().top<innerHeight);
+    },undefined,{polling:80,timeout:4000});
+    const last=many.locator('.cm-content').filter({hasText:'y999'});
+    await last.waitFor();
     assert.ok(await count()<40);
     assert.equal(await many.evaluate(()=>window.getSelection()?.toString()),'s');
-    const last=many.locator('.cm-content').filter({hasText:'y999'});
-    // Heights become exact after the last screen's editors mount.
-    await page.waitForTimeout(500);
-    await many.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
-    await page.waitForTimeout(300);
     await last.click();
     await page.keyboard.press('Control+End');
     await page.keyboard.press('Enter');

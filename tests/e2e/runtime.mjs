@@ -133,6 +133,41 @@ try {
     await page.waitForTimeout(1000);
     await side.getByText(t.rootDir).click();
     await page.waitForTimeout(700);
+    if(process.env.MLX_SWITCH_RELEASE){
+        const other=process.env.MLX_SWITCH_RELEASE;
+        assert.match(other,/^R\d{4}[ab]$/);
+        assert.notEqual(other,release);
+        const pick=async()=>{
+            await side.getByRole('button',{name:t.selectVersion,exact:true}).click();
+            const picker=page.locator('.quick-input-widget:visible');
+            await picker.getByText(other,{exact:true}).first().click();
+        };
+        // Stub only the expected switch prompt in this test profile, cancel once then confirm.
+        await app.evaluate(({dialog},warning)=>{
+            const original=dialog.showMessageBox.bind(dialog);
+            let count=0;
+            dialog.showMessageBox=async(...args)=>{
+                const opts=args.at(-1);
+                if(!opts.message?.includes(warning))return original(...args);
+                return {response:count++===0?opts.cancelId:opts.defaultId??0,checkboxChecked:false};
+            };
+        },t.switchWarning);
+        await pick();
+        await page.locator('.quick-input-widget:visible').waitFor({state:'hidden'});
+        await page.waitForTimeout(1300);
+        await side.locator('strong[data-phase="Ready"]').waitFor();
+        assert.ok((await status.innerText()).includes(release));
+        assert.equal(await side.locator('td:first-child').count(),5);
+        await pick();
+        await side.getByText(other,{exact:true}).first().waitFor({timeout:150000});
+        await side.locator('strong[data-phase="Ready"]').waitFor({timeout:150000});
+        assert.equal(await side.locator('td:first-child').count(),0);
+        assert.ok(await frame.locator('.save-results').isDisabled());
+        await frame.getByText('▷ '+t.runAll,{exact:true}).click();
+        await frame.locator('.live pre').filter({hasText:'Runtime '+other}).waitFor({timeout:60000});
+        assert.ok((await status.innerText()).includes(other));
+        console.log('PASS switch cancellation, fresh workspace, new output',other);
+    }
     if (dark) {
         const content = cells.first().locator('.cm-content');
         await content.click();
