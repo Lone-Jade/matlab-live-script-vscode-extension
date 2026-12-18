@@ -87,7 +87,7 @@
   "Missing Engine metadata. Reinstall matlabengine from your MATLAB installation.": "未找到 Engine 安装信息，请从 MATLAB 安装目录重新安装 matlabengine",
   "The Engine uses MATLAB at {0}, which differs from the configured folder.": "Engine 绑定的 MATLAB 为 {0}，与配置目录不一致",
   "The matlabengine and MATLAB versions do not match.": "matlabengine 与 MATLAB 版本不匹配",
-  "R2025a requires Python 3.9–3.12. Python 3.11 is recommended.": "R2025a 需要 Python 3.9–3.12，建议 3.11",
+  "R2024b and R2025a require Python 3.9–3.12. Python 3.11 is recommended.": "R2024b 和 R2025a 需要 Python 3.9–3.12，建议 3.11",
   "MATLAB is busy.": "MATLAB 正在执行",
   "A session already exists.": "已有会话",
   "MATLAB started from a different installation than the configured Engine.": "启动的 MATLAB 与 Engine 配置不匹配",

@@ -32,7 +32,7 @@ def inspect_environment(expected=""):
     version = info.findtext("version", "").split(".")[:2]
     if version != dist.version.split(".")[:2]:
         raise BridgeError("version")
-    if release == "R2025a" and not (3, 9) <= sys.version_info[:2] <= (3, 12):
+    if release in ("R2024b", "R2025a") and not (3, 9) <= sys.version_info[:2] <= (3, 12):
         raise BridgeError("pythonVersion")
     return dict(python=sys.executable, version=sys.version.split()[0],
                 engine=dist.version, root=str(root), release=release)

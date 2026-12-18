@@ -156,7 +156,8 @@ def serve():
                     info = inspect_environment(args.get("root", ""))
                     import matlab.engine
                     eng = matlab.engine.start_matlab()
-                    if Path(eng.matlabroot()).resolve() != Path(info["root"]):
+                    if (Path(eng.matlabroot()).resolve() != Path(info["root"])
+                            or "R" + eng.version("-release") != info["release"]):
                         raise BridgeError("wrongRoot")
                     eng.cd(args["directory"], nargout=0)
                     figures = Figures(eng, sys.argv[1], sys.argv[2])

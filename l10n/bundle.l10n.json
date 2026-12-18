@@ -87,7 +87,7 @@
   "Missing Engine metadata. Reinstall matlabengine from your MATLAB installation.": "Missing Engine metadata. Reinstall matlabengine from your MATLAB installation.",
   "The Engine uses MATLAB at {0}, which differs from the configured folder.": "The Engine uses MATLAB at {0}, which differs from the configured folder.",
   "The matlabengine and MATLAB versions do not match.": "The matlabengine and MATLAB versions do not match.",
-  "R2025a requires Python 3.9–3.12. Python 3.11 is recommended.": "R2025a requires Python 3.9–3.12. Python 3.11 is recommended.",
+  "R2024b and R2025a require Python 3.9–3.12. Python 3.11 is recommended.": "R2024b and R2025a require Python 3.9–3.12. Python 3.11 is recommended.",
   "MATLAB is busy.": "MATLAB is busy.",
   "A session already exists.": "A session already exists.",
   "MATLAB started from a different installation than the configured Engine.": "MATLAB started from a different installation than the configured Engine.",

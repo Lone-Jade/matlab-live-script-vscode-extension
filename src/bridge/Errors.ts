@@ -6,7 +6,7 @@ const bridgeErrors = {
     metadata:'Missing Engine metadata. Reinstall matlabengine from your MATLAB installation.',
     root:'The Engine uses MATLAB at {0}, which differs from the configured folder.',
     version:'The matlabengine and MATLAB versions do not match.',
-    pythonVersion:'R2025a requires Python 3.9–3.12. Python 3.11 is recommended.',
+    pythonVersion:'R2024b and R2025a require Python 3.9–3.12. Python 3.11 is recommended.',
     busy:'MATLAB is busy.',
     connected:'A session already exists.',
     wrongRoot:'MATLAB started from a different installation than the configured Engine.',
