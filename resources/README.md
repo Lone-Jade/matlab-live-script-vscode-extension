@@ -1,6 +1,10 @@
 # MATLAB Live Script Editor
 
-v0.9.0 · 大文档按视口加载编辑器和图形。公式首次显示时加载本地 MathJax。环境诊断可手动复制脱敏报告。
+v0.10.0 · 在 MATLAB 运行时侧栏选择当前文档的版本。并发启动请求自动排队，已启动的会话独立计算。打开文档不会启动 MATLAB。
+
+首次运行只有一套匹配环境时自动采用。有多个匹配环境时选择一次并记住。用 `matlabLiveScript.defaultRelease` 设置默认版本，例如 R2025a。原有的 pythonPath 和 matlabRoot 仍可使用。非标准安装目录可在 `matlabLiveScript.roots` 添加，非标准 Python 环境请在 `matlabLiveScript.interpreters` 添加解释器绝对路径。每套 Python 需要绑定对应的 MATLAB Engine。
+
+切换已连接的版本会丢失该会话的变量和图窗。确认后保留文档编辑，将旧结果标记为过期，关闭自动运行。选择其他版本不会更改默认设置。仅 R2025a 会话生成的有效结果可另存到受支持的 R2025a 文档。
 
 在 Microsoft VS Code 桌面版离线阅读和编辑 MATLAB Live Script（.mlx）。阅读、编辑和保存无需安装 Python 或 MATLAB。运行需要本地 MATLAB 和匹配的 MATLAB Engine for Python。普通 .m 文件仍由原来的编辑器处理。
 

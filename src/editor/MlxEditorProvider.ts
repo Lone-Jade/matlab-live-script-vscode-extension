@@ -20,7 +20,7 @@ import { plan, type Runtime } from '../execution/Runtime';
 import { prepareResults } from '../execution/ResultSnapshot';
 import { basename } from 'node:path';
 import type { RuntimeManager } from '../execution/RuntimeManager';
-import { runtimeRequest } from '../../shared/protocol/Runtime';
+import { runtimeRequest, writableResults } from '../../shared/protocol/Runtime';
 
 export async function createCopy(bytes:Uint8Array,title:string) {
     const uri = await vscode.window.showSaveDialog({ title,filters:{'Live Script':['mlx']} });
@@ -176,8 +176,10 @@ class MlxDocument implements vscode.CustomDocument {
     async saveResults(revision=this.revision) {
         const runtime=this.runtime, writer=this.writer;
         if(this.writing) throw Error(tr('A save is in progress.'));
-        if(!writer || !runtime || !vscode.workspace.isTrusted || writer.doc.release!=='R2025a') throw Error(ui.resultFormat);
+        if(!writer || !runtime || !vscode.workspace.isTrusted || !writableResults(writer.doc.release,runtime.state.release))
+            throw Error(ui.resultFormat);
         const state=runtime.state;
+        if(Object.values(state.results).some(r=>!r.stale && r.release!=='R2025a'))throw Error(ui.resultFormat);
         const changed=()=>this.closed || !!this.active || !vscode.workspace.isTrusted || this.revision!==revision ||
             this.writer!==writer || !runtime.idle || runtime.state.results!==state.results;
         if(!Object.keys(state.results).length) throw Error(ui.noResults);

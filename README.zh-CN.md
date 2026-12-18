@@ -1,5 +1,7 @@
 # MATLAB Live Script for VS Code
 
+**v0.10.0 本地构建**　可在运行时侧栏为每份文档选择 MATLAB 版本。多个会话依次启动，就绪后可并行运行。
+
 在 VS Code 中开发 MATLAB 脚本、阅读和编辑二进制 Live Script，并用真实 MATLAB 会话执行代码。本项目独立维护，普通 .m 文件的运行与语言服务建议使用 MathWorks 官方扩展。
 
 **当前版本 v0.9.0**　大型文档按需显示编辑器和图形，离线加载公式，减少编辑与补全等待。使用“另存带结果副本”后，可在 MATLAB Live Editor 和 VS Code 中直接查看已保存的运行结果。支持离线阅读、编辑和受限保存，按需启动 MATLAB，运行代码块、原生分节或整个文档。新图形在对应代码块下显示，点击变量名可分页查看矩阵与表格。每份 .mlx 独立维护变量，分屏共享同一会话。普通 .m 文件仍由已有编辑器处理。
@@ -14,7 +16,7 @@
 
 从源码构建时，在项目根目录用 Node.js 24 和 npm 依次运行 `npm ci` 和 `npm run package`。安装包不纳入 Git。已有安装包可跳过构建。
 
-在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.9.0.vsix`。安装后打开本地 .mlx 文件。离线阅读和编辑无需 Python、MATLAB 或 MathWorks 官方扩展。
+在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.10.0.vsix`。安装后打开本地 .mlx 文件。离线阅读和编辑无需 Python、MATLAB 或 MathWorks 官方扩展。
 
 如果首次冷启动时 VS Code 已经显示二进制文本提示，等窗口加载后关闭并重开文件，或在标签页右键选择“重新打开方式” → “MATLAB Live Script Editor”。更多操作见 [编辑器使用说明](resources/README.md)。
 

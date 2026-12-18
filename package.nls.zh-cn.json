@@ -1,4 +1,8 @@
 {
+  "selectVersion": "MATLAB Live Script: 为当前文档选择 MATLAB 版本",
+  "interpreters": "额外的 Python 解释器绝对路径。每个版本使用独立且已安装匹配 MATLAB Engine 的环境。",
+  "roots": "额外的 MATLAB 安装根目录绝对路径。",
+  "defaultRelease": "默认 MATLAB 版本，如 R2025a。留空时使用指定路径或记住的选择。对新会话生效。",
   "figureDpi": "行内 PNG 分辨率（DPI），下次启动 MATLAB 会话时生效。",
   "displayName": "MATLAB Live Script 编辑器",
   "description": "编辑 MATLAB Live Script，按需启动独立 MATLAB 会话，运行代码并查看变量和输出。",

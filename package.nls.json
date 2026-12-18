@@ -1,4 +1,8 @@
 {
+  "selectVersion": "MATLAB Live Script: Select MATLAB Version for This Document",
+  "interpreters": "Additional absolute Python interpreter paths with MATLAB Engine. Use one isolated interpreter per MATLAB release.",
+  "roots": "Additional absolute MATLAB installation folders.",
+  "defaultRelease": "Preferred MATLAB release, e.g. R2025a. Leave empty to use explicit paths or the remembered choice. Applies to new sessions.",
   "figureDpi": "Inline PNG resolution in DPI. Takes effect in the next MATLAB session.",
   "displayName": "MATLAB Live Script Editor",
   "description": "Edit MATLAB Live Scripts, run code on demand in isolated MATLAB sessions, and explore variables and outputs.",

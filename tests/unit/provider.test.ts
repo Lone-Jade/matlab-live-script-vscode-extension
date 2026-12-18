@@ -27,7 +27,7 @@ vi.mock('vscode', () => ({
 it('requires confirmation and unchanged results before creating a copy',async()=>{
     const uri={scheme:'file',fsPath:'source.mlx'} as vscode.Uri;
     const bridge={call:async(method:string)=>method==='execute'?
-        {status:'success',stdout:'first',stderr:''}:{},shutdown:async()=>{}};
+        {status:'success',stdout:'first',stderr:''}:method==='connect'?{release:'R2025a'}:{},shutdown:async()=>{}};
     const r=new Runtime('',()=>({root:'',bridge:bridge as any}),()=>{});
     const provider=new MlxEditorProvider(uri,'',{open:()=>r,close:vi.fn()} as any);
     const doc=provider.openCustomDocument(uri);

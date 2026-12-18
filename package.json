@@ -44,6 +44,11 @@
     ],
     "commands": [
       {
+        "command": "matlabLiveScript.selectVersion",
+        "title": "%selectVersion%",
+        "enablement": "activeCustomEditorId == matlabLiveScript.reader && isWorkspaceTrusted"
+      },
+      {
         "command": "matlabLiveScript.saveResults",
         "title": "%saveResults%",
         "enablement": "activeCustomEditorId == matlabLiveScript.reader && isWorkspaceTrusted"
@@ -64,6 +69,27 @@
     "configuration": {
       "title": "MATLAB Live Script",
       "properties": {
+        "matlabLiveScript.defaultRelease": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "pattern": "^(R[0-9]{4}[ab])?$",
+          "description": "%defaultRelease%"
+        },
+        "matlabLiveScript.interpreters": {
+          "type": "array",
+          "items": {"type": "string"},
+          "scope": "machine",
+          "default": [],
+          "description": "%interpreters%"
+        },
+        "matlabLiveScript.roots": {
+          "type": "array",
+          "items": {"type": "string"},
+          "scope": "machine",
+          "default": [],
+          "description": "%roots%"
+        },
         "matlabLiveScript.figureDpi": {
           "type": "integer",
           "default": 150,

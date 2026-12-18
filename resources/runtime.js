@@ -27,10 +27,14 @@ window.addEventListener('message',({data})=>{
     const row = element(main,'div','','row');
     const phase = element(row,'strong',t[s.phase]);
     phase.dataset.phase = s.phase;
-    element(row,'span',s.release ?? '');
+    element(row,'span',s.release ?? data.selected ?? '');
     if (s.message) element(main,'p',s.message,'notice');
     field(t.session,title);
     field(t.workspace,t.isolated);
+    const versions=element(main,'div','','pair');
+    button(versions,t.selectVersion,'version').disabled=['Starting','Running','Queued','Stopping'].includes(s.phase);
+    button(versions,t.versionSettings,'settings').disabled=['Starting','Running','Queued','Stopping'].includes(s.phase);
+    if(s.release && s.release!=='R2025a')element(main,'p',t.noNativeResults,'notice');
     if (s.directory) field(t.directory,s.directory);
     if (s.phase==='Ready') {
         button(main,t.changeDir,'change');
@@ -38,7 +42,7 @@ window.addEventListener('message',({data})=>{
         const buttons = element(main,'div','','pair');
         button(buttons,t.restart,'restart');
         button(buttons,t.disconnect,'disconnect');
-    } else if (s.phase==='Running' || s.phase==='Starting') {
+    } else if (s.phase==='Running' || s.phase==='Starting' || s.phase==='Queued') {
         button(main,t.stop,'stop',true);
     } else if (s.phase!=='Stopping') {
         element(main,'p',t.onDemand);

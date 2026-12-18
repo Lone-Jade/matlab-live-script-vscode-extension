@@ -32,14 +32,14 @@ function install(version){
     check(version);
 }
 check();
-install('0.9.0');
+install('0.10.0');
+cli('--uninstall-extension',id);
+check();
+install('0.10.0');
 cli('--uninstall-extension',id);
 check();
 install('0.9.0');
-cli('--uninstall-extension',id);
-check();
-install('0.8.0');
-install('0.9.0');
+install('0.10.0');
 console.log('PASS clean install, uninstall, reinstall and upgrade');
 if(!process.argv.includes('--cli')){
     const tests=['installed/offline'];

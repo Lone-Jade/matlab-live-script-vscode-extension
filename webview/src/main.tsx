@@ -7,7 +7,7 @@ import { t } from './i18n';
 import type { ControlPolicy } from '../../shared/model/ControlPolicy';
 import type { Snapshot } from '../../shared/protocol/Runtime';
 import { applyEdit, type Edit } from '../../shared/model/Editing';
-import { busy, type RuntimeRequest, type RuntimeState, type Scope, type CellResult } from '../../shared/protocol/Runtime';
+import { busy, writableResults, type RuntimeRequest, type RuntimeState, type Scope, type CellResult } from '../../shared/protocol/Runtime';
 import { Controls } from './components/Controls';
 import { Markdown } from './components/Markdown';
 import React, { useEffect, useLayoutEffect, useState, useRef } from 'react';
@@ -261,7 +261,8 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
                 <button className="run" disabled={running || !codes.length} title="Ctrl+Alt+Enter" onClick={()=>run('all')}>▷ {t.runAll}</button>
                 <button disabled={(!running && !runtime?.pendingControl) || runtime?.phase==='Stopping'} onClick={()=>api.postMessage({type:'stop'})}>■ {t.stop}</button>
                 {view.release==='R2025a' && <button className="save-results"
-                    disabled={running || runtime?.pendingControl || !Object.values(runtime?.results??{}).some(r=>
+                    title={runtime?.release && runtime.release!=='R2025a'?t.noNativeResults:undefined}
+                    disabled={!writableResults(view.release,runtime?.release) || running || runtime?.pendingControl || !Object.values(runtime?.results??{}).some(r=>
                         !r.stale && (r.status==='success'||r.status==='failed') && !!(r.stdout||r.stderr||r.error||r.figures?.length))}
                     onClick={()=>api.postMessage({type:'saveResults',revision})}>{t.saveResults}</button>}
                 <span className="divider"/>

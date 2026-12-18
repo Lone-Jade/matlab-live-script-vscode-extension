@@ -39,7 +39,8 @@ await mkdir(join(profile, 'User'));
 const {locale,t} = await language(profile);
 const dark = process.argv.includes('--dark');
 await writeFile(join(profile, 'User/settings.json'), JSON.stringify({
-    ...(MLX_PYTHON ? {'matlabLiveScript.pythonPath':MLX_PYTHON,'matlabLiveScript.matlabRoot':MATLAB_ROOT} : {}),
+    ...(process.env.MLX_PICK_RELEASE ? {'matlabLiveScript.interpreters':[MLX_PYTHON,process.env.MLX_SECOND_PYTHON]} :
+        MLX_PYTHON ? {'matlabLiveScript.pythonPath':MLX_PYTHON,'matlabLiveScript.matlabRoot':MATLAB_ROOT} : {}),
     'workbench.colorTheme': dark ? 'Default Dark Modern' : 'Default Light Modern',
     'workbench.startupEditor': 'none', 'workbench.tips.enabled': false,
     'telemetry.telemetryLevel': 'off', 'update.mode': 'none',
@@ -103,6 +104,12 @@ try {
     assert.deepEqual(added(),[]);
     await capture('runtime-idle');
     await frame.getByText('▷ '+t.runAll,{exact:true}).click();
+    if(process.env.MLX_PICK_RELEASE){
+        const picker=page.locator('.quick-input-widget:visible');
+        await picker.waitFor({timeout:20000});
+        for(const version of ['R2024b','R2025a'])await picker.getByText(version,{exact:true}).first().waitFor();
+        await picker.getByText(release,{exact:true}).first().click();
+    }
     await side.locator('strong[data-phase="Ready"],strong[data-phase="Error"]').waitFor({timeout:120000});
     assert.equal(await side.locator('strong').innerText(),t.Ready,await side.locator('main').innerText());
     await frame.locator('.live.success').nth(1).waitFor();
@@ -110,6 +117,7 @@ try {
     if (release) {
         assert.ok((await frame.locator('.live pre').innerText()).includes('Runtime '+release));
         assert.ok((await status.innerText()).includes(release));
+        if(release!=='R2025a')assert.ok(await frame.locator('.save-results').isDisabled());
         console.log('Confirmed MATLAB release in output and status bar',release);
     }
     assert.equal(await side.locator('td:first-child').count(),5);

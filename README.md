@@ -1,5 +1,7 @@
 # MATLAB Live Script for VS Code
 
+**v0.10.0 · local build** — Select MATLAB per document in the Runtime sidebar. Sessions start one at a time and can compute in parallel.
+
 [简体中文](README.zh-CN.md) · [Editor guide in Chinese](resources/README.md) · [Performance results](docs/21-性能优化与基准测试.md)
 
 Open a binary MATLAB Live Script, edit code alongside Markdown and equations, and run selected blocks in a dedicated MATLAB session. **v0.9.0** loads large documents by viewport. Reading, editing, basic diagnostics and completion work offline without MATLAB or Python.
@@ -11,7 +13,7 @@ This independently maintained desktop extension handles `.mlx` files. Existing t
 ## Try it locally
 
 1. Use Microsoft VS Code 1.96 or later. To build from source, use Node.js 24, run `npm ci`, then `npm run package`.
-2. In Extensions, choose **… → Install from VSIX** and select `matlab-live-script-0.9.0.vsix`. This is a local build. There is no Marketplace release.
+2. In Extensions, choose **… → Install from VSIX** and select `matlab-live-script-0.10.0.vsix`. This is a local build. There is no Marketplace release.
 3. Open a local Live Script or run **MATLAB Live Script: New Blank MLX** from the Command Palette. If VS Code displays a binary-file warning on cold start, wait for the window to finish loading and reopen the file with **MATLAB Live Script Editor**.
 4. Click a paragraph to edit Markdown, including inline and display math. Insert, move, duplicate and remove blocks. Adjust a slider, dropdown, checkbox or input field. Control-triggered execution is opt-in each time the document opens.
 

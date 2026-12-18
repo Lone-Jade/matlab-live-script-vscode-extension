@@ -4,18 +4,24 @@ import { locale, messages } from '../../shared/i18n';
 import * as vscode from 'vscode';
 import { basename, dirname, join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { detect, diagnosticReport } from '../bridge/Environment';
+import { diagnosticReport } from '../bridge/Environment';
+import type {Installation} from '../bridge/Catalog';
+import {VersionSelector} from './VersionSelector';
+import {StartupQueue} from './StartupQueue';
 import { diagnose, PythonBridge } from '../bridge/PythonBridge';
-import { Runtime } from './Runtime';
+import { Runtime, type Launch } from './Runtime';
 import { busy, type RuntimeState } from '../../shared/protocol/Runtime';
 
 interface Entry {
     uri:vscode.Uri;
     runtime:Runtime;
     token:string;
+    selected?:Installation;
 }
 
 export class RuntimeManager {
+    private readonly startup=new StartupQueue();
+    private readonly versions:VersionSelector;
     private readonly t = messages(vscode.env.language);
     private viewers = new Set<DataViewer>();
     private resources:vscode.Uri;
@@ -30,6 +36,7 @@ export class RuntimeManager {
     constructor(context:vscode.ExtensionContext) {
         this.resources = vscode.Uri.joinPath(context.extensionUri,'resources');
         this.folder = join(context.extensionPath,'python','bridge');
+        this.versions=new VersionSelector(context,this.folder);
         this.status.name = this.t.runtime;
         this.status.command = 'matlabLiveScript.runtime.focus';
         this.stop.text = '$(debug-stop) '+this.t.stop;
@@ -37,6 +44,7 @@ export class RuntimeManager {
         this.stop.command = 'matlabLiveScript.stop';
         const tabs = vscode.window.tabGroups;
         context.subscriptions.push(this.status,this.stop,
+            vscode.commands.registerCommand('matlabLiveScript.selectVersion',()=>this.switchVersion()),
             vscode.commands.registerCommand('matlabLiveScript.stop',()=>this.active()?.runtime.stop()),
             tabs.onDidChangeTabs(()=>this.render()),tabs.onDidChangeTabGroups(()=>this.render()),
             vscode.window.registerWebviewViewProvider('matlabLiveScript.runtime',{
@@ -62,7 +70,9 @@ export class RuntimeManager {
                 }
                 let report;
                 try {
-                    report=diagnosticReport(await diagnose(this.folder,this.environment()));
+                    const env=await this.versions.select(this.active()?.selected,false,undefined,true);
+                    if(!env)return;
+                    report=diagnosticReport(await diagnose(this.folder,env));
                 } catch {
                     report=this.t.checkEnvironment+' · '+diagnosticReport();
                 }
@@ -72,24 +82,54 @@ export class RuntimeManager {
         );
     }
 
-    private environment() {
-        if (!vscode.workspace.isTrusted) throw Error(tr('Use MATLAB in a trusted workspace.'));
-        const c = vscode.workspace.getConfiguration('matlabLiveScript');
-        return detect({pythonPath:c.get<string>('pythonPath'),matlabRoot:c.get<string>('matlabRoot')});
+    private async switchVersion() {
+        const entry=this.active();
+        if(!entry||!vscode.workspace.isTrusted||busy(entry.runtime.state.phase))return;
+        const target=await this.versions.select(entry.selected,true);
+        const r=entry.runtime;
+        if(!target||this.active()!==entry||busy(r.state.phase)||!vscode.workspace.isTrusted)return;
+        if(r.state.phase!=='Ready'){
+            entry.selected=target;
+            this.render();
+            return;
+        }
+        if(target.id===entry.selected?.id && target.pythonPath===entry.selected.pythonPath)return;
+        if(!r.idle)return;
+        await r.start([],'manual',async signal=>{
+            if(signal.aborted||this.active()!==entry||!vscode.workspace.isTrusted)return;
+            await diagnose(this.folder,target);
+            if(signal.aborted||this.active()!==entry)return;
+            const answer=await vscode.window.showWarningMessage(
+                entry.runtime.state.release+' → '+target.release+' · '+this.t.switchWarning,
+                {modal:true},tr('Continue'));
+            if(!answer||signal.aborted||entry!==this.active()||!vscode.workspace.isTrusted)return;
+            return this.launch(entry,target);
+        });
+    }
+
+    private launch(entry:Entry,env:Installation):Launch {
+        return exit=>{
+            if(!vscode.workspace.isTrusted||this.entries.get(entry.uri.toString())!==entry)
+                throw Error(tr('Use MATLAB in a trusted workspace.'));
+            entry.selected=env;
+            return {bridge:new PythonBridge(this.folder,env,exit,vscode.workspace.getConfiguration('matlabLiveScript',entry.uri)
+                .get<number>('figureDpi')),root:env.matlabRoot};
+        };
     }
 
     open(uri:vscode.Uri,notify:(state:RuntimeState)=>void) {
         if (uri.scheme!=='file' || !vscode.workspace.isTrusted) return;
         const root = vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath ?? dirname(uri.fsPath);
-        const runtime = new Runtime(root,exit=>{
-            const env = this.environment();
-            return {bridge:new PythonBridge(this.folder,env,exit,vscode.workspace.getConfiguration('matlabLiveScript',uri).get<number>('figureDpi')),root:env.matlabRoot};
-        },state=>{
+        const runtime:Runtime = new Runtime(root,{queue:this.startup,prepare:async signal=>{
+            const target=await this.versions.select(entry.selected,false,signal);
+            return target?this.launch(entry,target):undefined;
+        }},state=>{
             notify(state);
             for (const viewer of this.viewers) if (viewer.runtime===runtime) viewer.update();
             this.render();
         });
-        this.entries.set(uri.toString(),{uri,runtime,token:randomUUID()});
+        const entry:Entry={uri,runtime,token:randomUUID()};
+        this.entries.set(uri.toString(),entry);
         this.render();
         return runtime;
     }
@@ -134,9 +174,9 @@ export class RuntimeManager {
             this.status.show();
         };
         update();
-        if (state.pendingControl||state.phase==='Running'||state.phase==='Starting') this.stop.show();
+        if (state.pendingControl||state.phase==='Running'||state.phase==='Starting'||state.phase==='Queued') this.stop.show();
         if (state.since) this.timer = setInterval(update,500);
-        void this.sidebar?.webview.postMessage({state,title,token,t:this.t});
+        void this.sidebar?.webview.postMessage({state,title,token,t:this.t,selected:entry.selected?.release});
     }
 
     private async action(msg:{action:string;token?:string;name?:string}) {
@@ -147,6 +187,8 @@ export class RuntimeManager {
         if (msg.action==='stop') return r.stop();
         if (busy(r.state.phase)) return;
         switch(msg.action) {
+            case 'version': return this.switchVersion();
+            case 'settings': return vscode.commands.executeCommand('workbench.action.openSettings','@ext:xiwei.matlab-live-script');
             case 'inspect': {
                 const name = msg.name;
                 if (!name || r.state.phase!=='Ready' || !r.state.variables.some(v=>v.name===name)) return;
