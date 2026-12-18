@@ -7,12 +7,14 @@ import { resolve, join } from 'node:path';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
-const { MATLAB_ROOT, VSCODE_EXECUTABLE: executablePath } = process.env;
+const { MATLAB_ROOT, VSCODE_EXECUTABLE: executablePath, MLX_PYTHON, MLX_EXPECT_RELEASE: release } = process.env;
+if (release) {
+    assert.match(release, /^R\d{4}[ab]$/);
+    assert.ok(MLX_PYTHON, 'Set MLX_PYTHON for a release-specific UI test');
+}
 if (!MATLAB_ROOT || !executablePath) throw new Error('界面测试需要设置 MATLAB_ROOT 和 VSCODE_EXECUTABLE');
 import { unzipSync, zipSync } from 'fflate';
-import {processes} from '../platform/processes.cjs';
-const baseline = processes();
-const added = ()=>processes().filter(id=>!baseline.includes(id));
+import {runtimeProcesses} from '../platform/processes.cjs';
 const out = resolve('test-results');
 await mkdir(out, { recursive: true });
 execFileSync(process.execPath,[resolve('node_modules/vitest/vitest.mjs'),'run','tests/unit/writer.test.ts'], {
@@ -25,7 +27,8 @@ const cell = source=>'<w:p><w:pPr><w:pStyle w:val="code"/></w:pPr><w:r><w:t><![C
 const body = '<w:p><w:pPr><w:pStyle w:val="title"/></w:pPr><w:r><w:t>信号采样与幅值分析</w:t></w:r></w:p>'+
     cell('A = 3;\nf = 5;\nt = 0:0.01:1;\ny = A * sin(2*pi*f*t);')+
     '<w:p><w:pPr><w:sectPr/></w:pPr></w:p>'+
-    cell("peak = max(y);\nfprintf('峰值 = %.2f，采样点数 = %d\\n', peak, numel(t));");
+    cell("peak = max(y);\nfprintf('峰值 = %.2f，采样点数 = %d\\n', peak, numel(t));"+
+        (release ? "\nfprintf('Runtime R%s\\n',version('-release'));" : ''));
 parts['matlab/document.xml'] = Buffer.from(Buffer.from(parts['matlab/document.xml']).toString().replace(/<w:body>.*<\/w:body>/s,'<w:body>'+body+'</w:body>'));
 await writeFile(file,zipSync(parts));
 const hash = async () => createHash('sha256').update(await readFile(file)).digest('hex');
@@ -36,6 +39,7 @@ await mkdir(join(profile, 'User'));
 const {locale,t} = await language(profile);
 const dark = process.argv.includes('--dark');
 await writeFile(join(profile, 'User/settings.json'), JSON.stringify({
+    ...(MLX_PYTHON ? {'matlabLiveScript.pythonPath':MLX_PYTHON,'matlabLiveScript.matlabRoot':MATLAB_ROOT} : {}),
     'workbench.colorTheme': dark ? 'Default Dark Modern' : 'Default Light Modern',
     'workbench.startupEditor': 'none', 'workbench.tips.enabled': false,
     'telemetry.telemetryLevel': 'off', 'update.mode': 'none',
@@ -49,6 +53,7 @@ const app = await electron.launch({ executablePath, timeout: 30000, args: [
     '--locale='+locale, '--new-window'
 ] });
 let page;
+const added = runtimeProcesses(app.process().pid);
 try {
     page = await app.firstWindow();
     page.on('pageerror', e => console.warn('page error', e.message.slice(0, 150)));
@@ -82,7 +87,7 @@ try {
     const capture = async name=>{
         await page.mouse.move(15,15);
         await page.waitForTimeout(500);
-        await page.screenshot({path:join(out,name+(dark?'-dark':'')+'.png')});
+        await page.screenshot({path:join(out,name+(release?'-'+release:'')+(dark?'-dark':'')+'.png')});
     };
     const status = page.locator('.statusbar-item').filter({hasText:'MATLAB'}).first();
     await status.click();
@@ -102,6 +107,11 @@ try {
     assert.equal(await side.locator('strong').innerText(),t.Ready,await side.locator('main').innerText());
     await frame.locator('.live.success').nth(1).waitFor();
     assert.match(await frame.locator('.live pre').innerText(),/3.00.*101/);
+    if (release) {
+        assert.ok((await frame.locator('.live pre').innerText()).includes('Runtime '+release));
+        assert.ok((await status.innerText()).includes(release));
+        console.log('Confirmed MATLAB release in output and status bar',release);
+    }
     assert.equal(await side.locator('td:first-child').count(),5);
     const started = added();
     console.log('Engine active',started.length);
