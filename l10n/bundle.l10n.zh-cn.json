@@ -105,5 +105,7 @@
   "Could not read variables · {0}": "变量读取失败 · {0}",
   "Missing package part · {0}": "缺少包内部件 {0}",
   "Reading Live Script…": "正在读取 Live Script…",
-  "Stop MATLAB": "停止 MATLAB"
+  "Stop MATLAB": "停止 MATLAB",
+  "Cannot determine local function boundaries in block {0}.": "无法判断块 {0} 的局部函数边界。",
+  "Block {0}, line {1}": "块 {0}，第 {1} 行"
 }

@@ -105,5 +105,7 @@
   "Could not read variables · {0}": "Could not read variables · {0}",
   "Missing package part · {0}": "Missing package part · {0}",
   "Reading Live Script…": "Reading Live Script…",
-  "Stop MATLAB": "Stop MATLAB"
+  "Stop MATLAB": "Stop MATLAB",
+  "Cannot determine local function boundaries in block {0}.": "Cannot determine local function boundaries in block {0}.",
+  "Block {0}, line {1}": "Block {0}, line {1}"
 }

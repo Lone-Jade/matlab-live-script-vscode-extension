@@ -27,6 +27,30 @@ it.skipIf(!process.env.MLX_ENGINE_CHECK)('local functions follow unsaved edits a
         blocks[2].content=blocks[2].content.replace('2*x','3*x');
         await runtime.start(plan(blocks,'cell',1));
         expect(runtime.state.results[1].stdout).toContain('60');
+        blocks[2].content=`marker=99;
+function [y,z]=localCalc(x)
+arguments
+    x (1,1) double {mustBePositive}
+end
+y=inner(2);
+z=rec(4);
+    function out=inner(n)
+        out=x*n;
+    end
+end
+function y=rec(n)
+if n==1, y=1; else, y=n*rec(n-1); end
+end
+marker=marker+1;`;
+        blocks[1].content="[a,b]=localCalc(x); assert(a==40 && b==24 && ~exist('marker','var'));";
+        await runtime.start(plan(blocks,'cell',1));
+        expect(runtime.state.results[1].status,runtime.state.results[1].error).toBe('success');
+        await runtime.start(plan(blocks,'cell',2));
+        await runtime.start([{id:3,ordinal:4,source:'assert(marker==100)'}]);
+        expect(runtime.state.results[3].status).toBe('success');
+        blocks[1].content='localCalc(-1);';
+        await runtime.start(plan(blocks,'cell',1));
+        expect(runtime.state.results[1].status).toBe('failed');
         blocks[1].content="error('deliberate failure')";
         await runtime.start(plan(blocks,'cell',1));
         expect(runtime.state.results[1].status).toBe('failed');

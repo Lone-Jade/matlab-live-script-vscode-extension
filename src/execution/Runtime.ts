@@ -34,8 +34,8 @@ export function plan(blocks:Block[], scope:Scope, id:number) {
         throw Error(tr('Run a code block that calls these local functions.'));
     if (!cells.length) throw Error(tr('No runnable code.'));
     const ordinals = new Map(blocks.filter(b=>b.kind==='code').map((b,i)=>[b.id,i+1]));
-    return cells.map(b=>({id:b.id,source:b.content,ordinal:ordinals.get(b.id)!,
-        ...(definitions.source ? {functions:definitions.source} : {})}));
+    return cells.map(b=>({id:b.id,source:definitions.scripts.get(b.id)??b.content,ordinal:ordinals.get(b.id)!,
+        ...(definitions.source ? {functions:definitions.source,locations:definitions.locations} : {})}));
 }
 
 import type {StartupQueue} from './StartupQueue';
@@ -298,6 +298,15 @@ export class Runtime {
                 }
                 // A repeat click may produce the same pixels. Only reuse a verified
                 // snapshot of this very block, never a different block's open figure.
+                if(raw.error&&cell.locations){
+                    const rows=cell.source.split('\n').length;
+                    raw.error=raw.error.replace(/mlxcell_[0-9a-f]{32}(?:>[\w.]+)?\s*\((?:line\s+|第\s*)(\d+)(?:\s*行)?\)/gi,
+                        (original,line)=>{
+                            const index=Number(line);
+                            const loc=index<=rows?{id:cell.id,line:index}:cell.locations?.[index-rows-2];
+                            return loc?tr('Block {0}, line {1}',String(loc.id+1),String(loc.line)):original;
+                        });
+                }
                 const {unchangedFigures,...output}=raw;
                 const reused=(prior?.figures??[]).filter(f=>!prior.stale && prior.status==='success' &&
                     raw.status==='success' && generation===this.generation && version===this.revision && unchangedFigures?.includes(f.id));
