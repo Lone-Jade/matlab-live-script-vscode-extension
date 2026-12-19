@@ -1,6 +1,5 @@
 import {expect,it} from 'vitest';
-import {mkdtemp,readFile,writeFile,rm,chmod,realpath,symlink} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {mkdir,mkdtemp,readFile,writeFile,rm,chmod,realpath,symlink} from 'node:fs/promises';
 import {join,sep} from 'node:path';
 import {digest} from '../../src/editor/Storage';
 import {definitions,references,type Source} from '../../src/language/References';
@@ -11,8 +10,13 @@ import {Writer} from '../../src/mlx/codec/Writer';
 import {TypeScriptMlxCodec} from '../../src/mlx/codec/TypeScriptMlxCodec';
 import {applyEdit} from '../../shared/model/Editing';
 
-// Hosted workers may expose tmpdir via /var or an 8.3 path. Use the
-// canonical parent for normal files and exercise aliases separately.
+// A system temp path may contain a Windows short alias or macOS /private/var,
+// which the MATLAB resolver treats as a private function directory.
+async function fixture(prefix:string){
+    await mkdir('test-results',{recursive:true});
+    return mkdtemp(join(await realpath('test-results'),prefix));
+}
+
 async function setup(root:string){
     const docs:Source[]=[];
     const codec=new TypeScriptMlxCodec();
@@ -39,7 +43,7 @@ async function setup(root:string){
     return files;
 }
 it('renames a public file, a BOM/CRLF caller and two MLX, rolls back and undoes as a group',async()=>{
-    const root=await mkdtemp(join(await realpath(tmpdir()),'mlx 事务 '));
+    const root=await fixture('mlx 事务 ');
     try{
         const files=await setup(root);
         const assertOriginal=async()=>{
@@ -71,7 +75,7 @@ it('renames a public file, a BOM/CRLF caller and two MLX, rolls back and undoes 
     }finally{await rm(root,{recursive:true,force:true});}
 });
 it('retains recovery files without overwriting an intervening external edit',async()=>{
-    const root=await mkdtemp(join(await realpath(tmpdir()),'mlx-recovery-'));
+    const root=await fixture('mlx-recovery-');
     try{
         const files=await setup(root);
         const {writeFileSync}=await import('node:fs');
@@ -83,7 +87,7 @@ it('retains recovery files without overwriting an intervening external edit',asy
 });
 
 it('rejects an aliased workspace before changing a file',async()=>{
-    const root=await mkdtemp(join(await realpath(tmpdir()),'mlx-link-'));
+    const root=await fixture('mlx-link-');
     try{
         const folder=await mkdtemp(join(root,'source-'));
         const alias=join(root,'alias');
