@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
-import {mkdtemp,readFile,writeFile,rm,chmod} from 'node:fs/promises';
+import {mkdtemp,readFile,writeFile,rm,chmod,realpath,symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join,sep} from 'node:path';
 import {digest} from '../../src/editor/Storage';
 import {definitions,references,type Source} from '../../src/language/References';
 import {prepare} from '../../src/commands/Prepare';
@@ -11,6 +11,8 @@ import {Writer} from '../../src/mlx/codec/Writer';
 import {TypeScriptMlxCodec} from '../../src/mlx/codec/TypeScriptMlxCodec';
 import {applyEdit} from '../../shared/model/Editing';
 
+// Hosted workers may expose tmpdir via /var or an 8.3 path. Use the
+// canonical parent for normal files and exercise aliases separately.
 async function setup(root:string){
     const docs:Source[]=[];
     const codec=new TypeScriptMlxCodec();
@@ -37,7 +39,7 @@ async function setup(root:string){
     return files;
 }
 it('renames a public file, a BOM/CRLF caller and two MLX, rolls back and undoes as a group',async()=>{
-    const root=await mkdtemp(join(tmpdir(),'mlx 事务 '));
+    const root=await mkdtemp(join(await realpath(tmpdir()),'mlx 事务 '));
     try{
         const files=await setup(root);
         const assertOriginal=async()=>{
@@ -69,7 +71,7 @@ it('renames a public file, a BOM/CRLF caller and two MLX, rolls back and undoes 
     }finally{await rm(root,{recursive:true,force:true});}
 });
 it('retains recovery files without overwriting an intervening external edit',async()=>{
-    const root=await mkdtemp(join(tmpdir(),'mlx-recovery-'));
+    const root=await mkdtemp(join(await realpath(tmpdir()),'mlx-recovery-'));
     try{
         const files=await setup(root);
         const {writeFileSync}=await import('node:fs');
@@ -77,5 +79,28 @@ it('retains recovery files without overwriting an intervening external edit',asy
             if(i===1){writeFileSync(files[0].target,'external');throw Error();}
         })).rejects.toBeInstanceOf(RecoveryError);
         expect(await readFile(files[0].target,'utf8')).toBe('external');
+    }finally{await rm(root,{recursive:true,force:true});}
+});
+
+it('rejects an aliased workspace before changing a file',async()=>{
+    const root=await mkdtemp(join(await realpath(tmpdir()),'mlx-link-'));
+    try{
+        const folder=await mkdtemp(join(root,'source-'));
+        const alias=join(root,'alias');
+        let path=join(alias,'before.m');
+        try{
+            await symlink(folder,alias,process.platform==='win32'?'junction':'dir');
+        }catch(error){
+            // Restricted test hosts may forbid junctions. Keep the same
+            // noncanonical-path assertion with a literal dot component.
+            if((error as NodeJS.ErrnoException).code!=='EPERM')throw error;
+            path=folder+sep+'.'+sep+'before.m';
+        }
+        const original=join(folder,'before.m');
+        const before=Buffer.from('x = 1;');
+        await writeFile(original,before);
+        await expect(transact([{path,target:path,before,after:Buffer.from('x = 2;')}],root))
+            .rejects.toThrow('Changed or linked file');
+        expect(await readFile(original)).toEqual(before);
     }finally{await rm(root,{recursive:true,force:true});}
 });
