@@ -199,6 +199,7 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
     const [folded,fold] = useState(state.folded);
     const [active,select] = useState(-1);
     const [editing,setEditing] = useState(-1);
+    const [textMatch,matchText]=useState<Target>();
     const [drag,dragging] = useState<number>();
     const codes = view.blocks.filter(b=>b.kind==='code');
     const large=codes.length>100 || (view.byteLength??0)>1024*1024;
@@ -240,6 +241,11 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
     },[destination]);
     function navigate(target:Target){
         hide(false);select(target.id);fold(old=>old.filter(id=>id!==target.id));
+        const block=view.blocks.find(b=>b.id===target.id);
+        if(target.length&&block?.markdown!==undefined&&!block.locked&&!view.readOnly){
+            setEditing(target.id);
+            matchText({...target});
+        }else matchText(undefined);
         arrive({id:target.id,target});
     }
     useEffect(()=>{if(jump) navigate(jump);},[jump]);
@@ -366,7 +372,8 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
                             </>}
                         </section> : markdown!==undefined ? <>
                             {!disabled && editing===id ?
-                                <RichEditor source={markdown} change={change} close={()=>setEditing(-1)}/> :
+                                <RichEditor source={markdown} change={change} match={textMatch?.id===id?textMatch:undefined}
+                                    close={()=>{setEditing(-1);matchText(undefined);}}/> :
                             <div tabIndex={disabled?-1:0} className={disabled?'':'editable'} onClick={()=>{if (!disabled) setEditing(id);}}
                                 onKeyDown={e=>{if (!disabled && e.key==='Enter') setEditing(id);}}>
                                 <Markdown source={markdown}/>

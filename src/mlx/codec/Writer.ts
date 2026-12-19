@@ -194,7 +194,7 @@ export class Writer {
         const picture=pictureWriter(parts);
         const content=blocks.map(b=>{
             const old=this.doc.blocks[b.id],el=body.children[b.id];
-            if(b.grid)return gridXml(b.grid);
+            if(b.grid)return el&&isDeepStrictEqual(old?.grid,b.grid)?source.slice(el.start,el.end):gridXml(b.grid);
             if(b.picture&&!isDeepStrictEqual(old,b)){
                 if(old?.picture?.uri===b.picture.uri&&el){
                     return source.slice(el.start,el.end).replace(/(w:name="(width|height)" w:val=")\d+"/g,

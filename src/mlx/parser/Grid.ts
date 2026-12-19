@@ -20,5 +20,7 @@ export function readGrid(node:Element,source:string){
     const rows=table.children.filter(n=>n.name==='tr').map(row=>row.children.map(c=>child(child(child(c,'p'),'r'),'t')?.text??''));
     if(!validGrid(rows))return;
     const normalize=(s:string)=>s.replace(/<w:t\/>/g,'<w:t></w:t>').replace(/<w:t>[^<]*<\/w:t>/g,'<w:t/>');
-    if(normalize(source.slice(node.start,node.end))===normalize(gridXml(rows)))return rows;
+    const raw=source.slice(node.start,node.end);
+    if(raw.includes('<mc:Fallback>')&&!raw.split('<mc:Fallback>')[1].match(/<w:t(?:\/>|><\/w:t>)/))return;
+    if(normalize(raw)===normalize(gridXml(rows)))return rows;
 }

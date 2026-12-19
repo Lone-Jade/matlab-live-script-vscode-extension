@@ -1,10 +1,12 @@
 # MATLAB Live Script for VS Code
 
-**v0.11.0**　Save validated R2024b and R2025a files with eligible history. Use Convert for a separate copy in the other release.
+**v0.12.0**　Edit visually or in Markdown, embed images and tables, search across blocks, and preview a workspace rename with grouped undo.
+
+Save validated R2024b and R2025a files with eligible history. Use Convert for a separate copy in the other release.
 
 [简体中文](README.zh-CN.md) · [Editor guide in Chinese](resources/README.md) · [Performance results](docs/21-性能优化与基准测试.md)
 
-**v0.11.0 · local build** — Select MATLAB per document in the Runtime sidebar. Sessions start one at a time and can compute in parallel.
+**v0.12.0 · local build** — Select MATLAB per document in the Runtime sidebar. Sessions start one at a time and can compute in parallel.
 
 Open a binary MATLAB Live Script, edit code alongside Markdown and equations, and run selected blocks in a dedicated MATLAB session. **v0.9.0** loads large documents by viewport. Reading, editing, basic diagnostics and completion work offline without MATLAB or Python.
 
@@ -15,11 +17,25 @@ This independently maintained desktop extension handles `.mlx` files. Existing t
 ## Try it locally
 
 1. Use Microsoft VS Code 1.96 or later. To build from source, use Node.js 24, run `npm ci`, then `npm run package`.
-2. In Extensions, choose **… → Install from VSIX** and select `matlab-live-script-0.11.0.vsix`. This is a local build. There is no Marketplace release.
+2. In Extensions, choose **… → Install from VSIX** and select `matlab-live-script-0.12.0.vsix`. This is a local build. There is no Marketplace release.
 3. Open a local Live Script or run **MATLAB Live Script: New Blank MLX** from the Command Palette. If VS Code displays a binary-file warning on cold start, wait for the window to finish loading and reopen the file with **MATLAB Live Script Editor**.
 4. Click a paragraph to edit Markdown, including inline and display math. Insert, move, duplicate and remove blocks. Adjust a slider, dropdown, checkbox or input field. Control-triggered execution is opt-in each time the document opens.
 
 The interface follows VS Code's English or Simplified Chinese locale. Other languages fall back to English. Content and MATLAB messages retain their original language.
+
+## Edit and refactor
+
+![Search across a Live Script with an equation and an embedded image](docs/images/authoring-012-en.png)
+
+Click a paragraph to edit it visually. Choose **Markdown** for links and equations. Keep native object markers in order. Complex native layouts stay protected. Insert, paste or drop PNG and JPEG images as separate blocks after the selection. Each image is limited to 6 MiB and 16 megapixels. Removing a block can leave unreferenced media in the original package. Simple tables support text cells and adding or removing the last row or column.
+
+Use **Outline & search** or Ctrl+F to search code and prose, including collapsed and offscreen blocks. Matches are case-sensitive. Regex searches skip zero-width matches and replacements are literal. A timeout or more than 5,000 matches disables replacement. Review the preview before replacing. Protected blocks, controls and tables are skipped. Undo restores the batch. Indentation and parameter hints cover common syntax and a subset of built-ins.
+
+From the Command Palette use **MATLAB Live Script: Preview Workspace References** or **Rename Workspace Symbol**. Enter the identifier and choose its definition. Review the changes, save affected dirty files when prompted, then approve the final preview. Scanning covers trusted local workspaces and excludes `.git`, `node_modules` and `.vscode-test`. Ambiguous or incomplete scans are preview-only. Check indirect calls, shadowing and external consumers separately.
+
+**Undo Workspace Rename** restores the saved versions of all affected files for the latest operation in this window. Subsequent edits block undo. **Show Rename Backups** locates the manifest and original bytes for manual recovery after an interruption. These are private copies in extension global storage and may contain paths and source code.
+
+See the [save compatibility notes](docs/28-v0.11验收报告.md) and [editor validation](docs/29-v0.12验收报告.md) in Chinese.
 
 ## Connect MATLAB
 
@@ -57,7 +73,7 @@ Inspect text, warnings, errors and static figures inline. Open a matrix or table
 
 ## Develop and verify
 
-Run `npm ci` and press F5 to debug. `npm run ci` runs offline unit and platform checks, type checking, packaging, VSIX verification and local history review. For Windows desktop tests, set `VSCODE_EXECUTABLE` and provide the v0.10.1 and v0.11.0 VSIX files at the repository root. Run `npm run test:installed` for offline checks. Follow the [dual-version setup](docs/26-v0.10验收报告.md) before adding `-- --versions` to test switching. The full `-- --engine` suite requires the Chinese language pack, `MATLAB_ROOT`, demo files and Engine. See [benchmarks](benchmark/README.md), [contribution notes](CONTRIBUTING.md) and [security guidance](SECURITY.md).
+Run `npm ci` and press F5 to debug. `npm run ci` runs offline unit and platform checks, type checking, packaging, VSIX verification and local history review. For Windows desktop tests, set `VSCODE_EXECUTABLE` and provide the v0.11.0 and v0.12.0 VSIX files at the repository root. Run `npm run test:installed` for offline checks. Follow the [dual-version setup](docs/26-v0.10验收报告.md) before adding `-- --versions` to test switching. The full `-- --engine` suite requires the Chinese language pack, `MATLAB_ROOT`, demo files and Engine. See [benchmarks](benchmark/README.md), [contribution notes](CONTRIBUTING.md) and [security guidance](SECURITY.md).
 
 Next steps include native macOS and Linux testing, more MLX round trips and a distribution decision before v1.0. See the [roadmap](docs/03-分阶段开发计划.md) and [release checklist](docs/23-GitHub公开检查清单.md).
 

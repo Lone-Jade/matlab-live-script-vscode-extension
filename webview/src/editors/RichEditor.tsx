@@ -45,15 +45,17 @@ function serialize(node:Node):string{
         default:return body;
     }
 }
-type Props={source:string;change:(text:string)=>boolean;close:()=>void;forceSource?:boolean};
-export function RichEditor({source,change,close,forceSource}:Props){
-    const [mode,switchMode]=useState(!!forceSource);
+import type {Target} from '../../../shared/protocol/Language';
+type Props={source:string;change:(text:string)=>boolean;close:()=>void;match?:Target};
+export function RichEditor({source,change,close,match}:Props){
+    const [mode,switchMode]=useState(!!match);
+    useLayoutEffect(()=>{if(match)switchMode(true);},[match]);
     const visual=useRef<HTMLDivElement>(null);
     const last=useRef<string|undefined>(undefined);
     const composing=useRef(false);
     let supported=true;
     try{richXml(source,()=>'<w:r/>');}catch{supported=false;}
-    const raw=mode||!supported||!!forceSource;
+    const raw=mode||!supported;
     useLayoutEffect(()=>{
         const el=visual.current;
         if(!el){last.current=undefined;return;}
@@ -77,7 +79,7 @@ export function RichEditor({source,change,close,forceSource}:Props){
     }
     return <section className="md-source">
         <div className="bar rich-tools" onMouseDown={e=>e.preventDefault()}>
-            <button className="mode" disabled={!supported||forceSource} onClick={()=>switchMode(!raw)}>{raw?t.visual:'Markdown'}</button>
+            <button className="mode" disabled={!supported} onClick={()=>switchMode(!raw)}>{raw?t.visual:'Markdown'}</button>
             {!raw&&<>
                 <button onClick={()=>command('formatBlock','p')}>¶</button>
                 <button onClick={()=>command('formatBlock','h1')}>H1</button>
@@ -89,7 +91,7 @@ export function RichEditor({source,change,close,forceSource}:Props){
             </>}
             <button className="copy" onClick={close}>{t.done}</button>
         </div>
-        {raw?<CodeCell content={source} md onChange={change}/>:<div className="visual preview" ref={visual}
+        {raw?<CodeCell content={source} md onChange={change} match={match}/>:<div className="visual preview" ref={visual}
             contentEditable role="textbox" aria-multiline="true" aria-label={t.visual} spellCheck={false}
             onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;emit();}}
             onInput={emit} onPaste={e=>{e.preventDefault();command('insertText',e.clipboardData.getData('text/plain'));}}

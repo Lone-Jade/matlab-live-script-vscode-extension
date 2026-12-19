@@ -127,6 +127,7 @@ try {
             };
         },target);
         await frame.locator('.editable').first().click();
+        await frame.locator('.mode').click();
         await frame.locator('.md-source .cm-content').click();
         await page.keyboard.press('End');
         await page.keyboard.insertText(' · v0.9');
@@ -157,9 +158,21 @@ try {
         await source.click();
         await page.keyboard.press('Control+z');
         await page.locator('.tab.dirty').filter({hasText:'DampedResponse.mlx'}).waitFor({state:'hidden'});
-        console.log('Results copy PASS',locale);
         await page.keyboard.press('Control+w');
         await side.locator('strong[data-phase="Not Started"]').waitFor({timeout:30000});
+        // Revealing the copy can recreate its webview. Wait for the image to
+        // decode before closing the host, including on slower machines.
+        let decoded=false;
+        for(let i=0;i<150&&!decoded;i++){
+            for(const child of page.frames()){
+                decoded=await child.locator('.results:not(.live) img').evaluateAll(images=>
+                    images.some(img=>img.complete&&img.naturalWidth>0)).catch(()=>false);
+                if(decoded)break;
+            }
+            if(!decoded)await page.waitForTimeout(100);
+        }
+        assert.ok(decoded,'Missing decoded result image after closing source');
+        console.log('Results copy PASS',locale);
     } else {
         async function inspect(name) {
             await side.getByRole('button',{name,exact:true}).click();

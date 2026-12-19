@@ -67,9 +67,10 @@ const matlabIndent = indentService.of((ctx,pos)=>{
 import {useContext} from 'react';
 import {BlockState} from './Viewport';
 
-export function CodeCell({content,onChange,md=false,language,issues}:{
+export function CodeCell({content,onChange,md=false,language,issues,match}:{
     language?:Context;issues?:Issue[];
-    content:string; onChange?:(s:string)=>void; md?:boolean;
+    match?:{offset:number;length:number};
+    content:string; onChange?:(s:string)=>void|boolean; md?:boolean;
 }) {
     const parent = useRef<HTMLDivElement>(null);
     const view = useRef<EditorView | null>(null);
@@ -97,7 +98,19 @@ export function CodeCell({content,onChange,md=false,language,issues}:{
                 language?[hints,intelligence(()=>context.current!,editable)]:[],
                 keymap.of([...closeBracketsKeymap,...searchKeymap,...defaultKeymap,indentWithTab]),
                 EditorView.updateListener.of(update=>{
-                    if (update.docChanged && !applying.current) emit.current?.(last.current=update.state.doc.toString());
+                    if(update.docChanged&&!applying.current){
+                        const previous=last.current;
+                        const next=update.state.doc.toString();
+                        last.current=next;
+                        if(emit.current?.(next)===false)queueMicrotask(()=>{
+                            if(view.current!==editor||last.current!==next)return;
+                            applying.current=true;
+                            try{
+                                editor.dispatch({changes:{from:0,to:editor.state.doc.length,insert:previous}});
+                                last.current=previous;
+                            }finally{applying.current=false;}
+                        });
+                    }
                 })
             ]
         });
@@ -127,6 +140,12 @@ export function CodeCell({content,onChange,md=false,language,issues}:{
                 selection:{anchor:Math.min(editor.state.selection.main.head,content.length)}});
         } finally { applying.current = false; }
     },[content,editable,md]);
+    useLayoutEffect(()=>{
+        const v=view.current;
+        if(!v||!match||match.offset+match.length>v.state.doc.length)return;
+        v.focus();
+        v.dispatch({selection:{anchor:match.offset,head:match.offset+match.length},scrollIntoView:true});
+    },[match]);
     useLayoutEffect(()=>{
         const v=view.current;
         if(!v||!language||(!issues?.length&&!hasIssues.current)) return;
