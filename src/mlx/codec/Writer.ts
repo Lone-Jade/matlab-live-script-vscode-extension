@@ -89,6 +89,8 @@ function serializeBlock(b:Block, old:Block|undefined, source:string, el?:Element
     return patch(source.slice(el.start,el.end),edits,el.start);
 }
 
+import {patchTask} from './TaskCodec';
+import {taskSource} from '../../../shared/model/LiveTask';
 import {history} from './History';
 import {pictureWriter} from './Pictures';
 import {gridXml} from '../parser/Grid';
@@ -125,7 +127,7 @@ export class Writer {
             const meta=pkg.entries.has(info)?parseXml(await pkg.xml(info)):undefined;
             const consistent=nativeRelease(doc.release) && child(meta,'release')?.text.trim()===doc.release &&
                 child(meta,'version')?.text.trim().startsWith(doc.release==='R2024b'?'24.2.':'25.1.');
-            if (!consistent || doc.diagnostics.length || doc.blocks.some(b=>b.locked||b.kind==='unknown'))
+            if (!consistent || doc.diagnostics.length || doc.blocks.some(b=>!b.taskHeader&&(b.locked||b.kind==='unknown')))
                 copyOnly = tr('This version or structure has not been verified');
             const output = await pkg.xml(outputPath);
             const clean = /^<embeddedOutputs><metaData><evaluationState>manual<\/evaluationState><layoutState>code<\/layoutState><outputStatus>ready<\/outputStatus>(?:<splitterState><proportion>[\d.]+<\/proportion><\/splitterState>)?<\/metaData><outputArray type="array"\/><regionArray type="array"\/><\/embeddedOutputs>$/;
@@ -192,7 +194,18 @@ export class Writer {
             }
         } finally { pkg.close(); }
         const picture=pictureWriter(parts);
-        const content=blocks.map(b=>{
+        const content=blocks.map((b,index)=>{
+            if(b.taskHeader) {
+                const next=blocks[index+1];
+                const original=this.doc.blocks[b.id+1];
+                if(!next?.task||next.id!==b.id+1||!original?.task||next.task.kind!==original.task.kind)
+                    throw Error(ui.objectGuard);
+                if(!isDeepStrictEqual(original.task,next.task)){
+                    if(taskSource(next.task)!==next.content)throw Error(ui.objectGuard);
+                    return patchTask(source,body.children[b.id],next.task,next.content);
+                }
+            }
+            if(b.task&&!blocks[index-1]?.taskHeader)throw Error(ui.objectGuard);
             const old=this.doc.blocks[b.id],el=body.children[b.id];
             if(b.grid)return el&&isDeepStrictEqual(old?.grid,b.grid)?source.slice(el.start,el.end):gridXml(b.grid);
             if(b.picture&&!isDeepStrictEqual(old,b)){
@@ -217,6 +230,8 @@ export class Writer {
         const check = await new TypeScriptMlxCodec().readPackage(bytes);
         const codes = (bs:Block[]) => bs.filter(b=>b.kind==='code').map(b=>[b.content,
             b.controls?.map(c=>[c.type,c.start,c.end,c.data]) ?? []]);
+        const tasks=(bs:Block[])=>bs.flatMap(b=>b.task?[b.task]:[]);
+        if(!isDeepStrictEqual(tasks(check.blocks),tasks(blocks)))throw Error(ui.objectGuard);
         const media=(bs:Block[])=>bs.filter(b=>b.grid||b.picture).map(b=>b.grid??b.picture);
         if (!isDeepStrictEqual(media(check.blocks),media(blocks))||check.release!==this.doc.release || check.diagnostics.length ||
             !isDeepStrictEqual(codes(blocks),codes(check.blocks)) || (!saved && (check.outputs.length || check.regions.length)))

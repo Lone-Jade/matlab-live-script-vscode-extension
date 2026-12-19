@@ -34,6 +34,8 @@ export interface Block {
     markdown?: string;
     // Native fragments stay in the original package, never in client-supplied XML.
     objects?: {token:string; child:number}[];
+    task?: import('./LiveTask').LiveTask;
+    taskHeader?: boolean;
     locked?: string;
     controls?: Control[];
     outputIds: number[];

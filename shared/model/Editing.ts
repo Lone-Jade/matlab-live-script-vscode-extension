@@ -5,7 +5,9 @@ import type { Block, Control } from './Document';
 
 import {validGrid,validPicture} from './Media';
 import type {Picture} from './Document';
+import {updateTask,taskSource,type TaskChange} from './LiveTask';
 export type Edit =
+    | {op:'task';id:number;change:TaskChange}
     | {op:'batch';id:number;changes:import('./Search').Change[]}
     | {op:'media';id:number;picture?:Picture;grid?:string[][];update?:boolean}
     | { op: 'change'; id: number; text: string }
@@ -92,6 +94,14 @@ export function applyEdit(blocks: Block[], edit: Edit, nextId: number): Block[] 
     const index = list.findIndex(b => b.id === edit.id);
     const b = list[index];
     if (!b && !((edit.op==='insert'||edit.op==='media'&&!edit.update)&&edit.id===-1))throw Error(ui.missingBlock);
+    if(edit.op==='task'){
+        if(!b?.task||!list[index-1]?.taskHeader||b.locked)throw Error(ui.objectGuard);
+        const task=updateTask(b.task,edit.change);
+        list[index]={...b,task,content:taskSource(task)};
+        return list;
+    }
+    if(b?.taskHeader || (b?.task && edit.op!=='insert') ||
+        (edit.op==='move' && (list[edit.to]?.taskHeader||list[edit.to]?.task)))throw Error(ui.objectGuard);
     if (edit.op !== 'insert' && b.locked) throw Error(b.locked);
     if(b?.objects?.length && (edit.op==='remove'||edit.op==='duplicate'))throw Error(ui.objectGuard);
     const requireCode = () => { if (b.kind !== 'code') throw Error(ui.needCode); };

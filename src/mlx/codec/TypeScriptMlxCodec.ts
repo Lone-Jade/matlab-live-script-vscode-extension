@@ -1,5 +1,6 @@
 import { tr } from '../../l10n';
 import type { ParsedDocument } from '../../../shared/model/Document';
+import {bindTasks} from './TaskCodec';
 import { OpcPackage } from '../package/OpcPackage';
 import { safeName } from '../validation/PackageValidator';
 import { parseXml, value } from '../parser/Xml';
@@ -58,6 +59,7 @@ export class TypeScriptMlxCodec implements IMlxCodec {
                     catch { doc.diagnostics.push(tr('Some version details could not be read.')); }
                 }
             }
+            bindTasks(xml,doc.blocks,doc.release);
             const mapping = resolveRegions(doc.blocks, doc.regions, doc.outputs.length,doc.release);
             doc.unassigned = mapping.unassigned;
             if (mapping.invalid) doc.diagnostics.push(tr('Some saved output indices are invalid.'));
