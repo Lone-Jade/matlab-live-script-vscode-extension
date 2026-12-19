@@ -102,7 +102,14 @@ export class Writer {
     assessSave(blocks:Block[]){
         const invalid=this.prior?affected(this.doc.blocks,blocks):new Set<number>();
         const drop=new Set(this.prior?.groups.filter(g=>invalid?.has(g.id)).map(g=>g.id));
-        return {reason:this.copyOnly||(!invalid?ui.unsafeHistory:undefined),drop};
+        const unverified=blocks.some(b=>{
+            const old=this.doc.blocks[b.id]?.task;
+            const t=b.task;
+            if(!t||isDeepStrictEqual(t,old))return false;
+            return !old||t.input!==old.input||t.method==='find'||t.method==='none'||t.method==='center';
+        });
+        return {reason:this.copyOnly||(unverified?tr('Use a separate copy for this task configuration.'):
+            !invalid?ui.unsafeHistory:undefined),drop};
     }
     private constructor(readonly original:Uint8Array, readonly doc:ParsedDocument, private source:string,
         private body:Element, readonly copyOnly?:string) {}

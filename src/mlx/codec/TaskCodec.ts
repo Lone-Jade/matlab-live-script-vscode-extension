@@ -24,9 +24,16 @@ function nativeTask(el:Element) {
     return {attrs,fields};
 }
 
-// Native editors emit an unquoted infinity sentinel for this one trend field.
+// Strict JSON cannot represent these unbounded values. Preserve the native
+// tokens exactly, and refuse an ambiguous or already lossy state.
+const sentinels = [',"numElements":Infinity,', ',"MaxGapSpinnerValue":Infinity,',
+    ',"MinNumMissingSpinnerLimits":[1,Infinity],'];
 function readState(raw:string){
-    return JSON.parse(raw.replace(',"numElements":Infinity,',',"numElements":null,'));
+    let normalized=raw;
+    for(const token of sentinels) normalized=normalized.replace(token,token.replace('Infinity','null'));
+    const state=JSON.parse(normalized);
+    if(state.MinNumMissingSpinnerLimits?.[1]===null&&!raw.includes(sentinels[2]))throw Error(ui.objectGuard);
+    return state;
 }
 
 function inspect(el:Element,code:Block,release:string):LiveTask|undefined {
@@ -105,7 +112,7 @@ export function patchTask(source:string,el:Element,task:LiveTask,code:string) {
         state.OutputTypeValue=task.method==='none'?'vector':'replace';
     }
     let updated=JSON.stringify(state);
-    if(raw.includes(',"numElements":Infinity,'))updated=updated.replace(',"numElements":null,',',"numElements":Infinity,');
+    for(const token of sentinels)if(raw.includes(token))updated=updated.replace(token.replace('Infinity','null'),token);
     const values=new Map([['appVariables',task.outputs.join(',')],['appState',updated],
         ['numOfCodeLines',String(code.split('\n').length)]]);
     let result=source.slice(el.start,el.end);

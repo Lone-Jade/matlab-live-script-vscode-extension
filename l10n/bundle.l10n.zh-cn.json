@@ -111,5 +111,6 @@
   "Nothing can run before {0}.": "在 {0} 之前没有可运行步骤。",
   "Run preceding steps": "只运行前面的步骤",
   "Stop before {0}. Run only these code blocks: {1}": "将在 {0} 之前停止，仅运行以下代码块 {1}",
-  "Not run this time: {0} and all later steps in the selection.": "本次未运行 {0} 及所选范围内的后续步骤。"
+  "Not run this time: {0} and all later steps in the selection.": "本次未运行 {0} 及所选范围内的后续步骤。",
+  "Use a separate copy for this task configuration.": "此任务配置请另存副本。"
 }

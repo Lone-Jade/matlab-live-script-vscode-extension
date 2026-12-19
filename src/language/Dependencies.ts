@@ -1,5 +1,6 @@
 import {isDeepStrictEqual as same} from 'node:util';
 import type {Block} from '../../shared/model/Document';
+import {localFunctions} from '../execution/LocalFunctions';
 import {lex} from './VirtualDocument';
 
 // Over-approximate reads, including both sides of a reassignment. Unknown
@@ -14,11 +15,24 @@ export function affected(before:Block[],after:Block[]):Set<number>|undefined {
     const touched=new Set<number>(),symbols=new Set<string>(),functions=new Set<string>();
     const nodes=[];
     for(const [i,x] of a.entries()){
-        if(x.kind==='break')continue;
+        if(x.kind==='break'||(x.taskHeader&&b[i].taskHeader))continue;
         if(x.locked||x.kind!=='code'||b[i].locked)return;
         if(!same(x,b[i]))touched.add(x.id);
         const writes=new Set<string>(),reads=new Set<string>(),calls=new Set<string>();
         for(const block of [x,b[i]]){
+            if(block.task){
+                reads.add(block.task.input);
+                block.task.outputs.forEach(output=>writes.add(output));
+                continue;
+            }
+            // A script statement after a function would otherwise be mistaken
+            // for a local assignment. Fall back to invalidating all results.
+            if(/\bfunction\b/.test(block.content)){
+                try {
+                    const parsed=localFunctions([block]);
+                    if(parsed.source&&!parsed.ids.has(block.id))return;
+                } catch {return;}
+            }
             let comment=false,local=false,newFigure=false;
             for(const line of block.content.split('\n')){
                 const token=lex(line,comment);

@@ -29,7 +29,7 @@ for cls=["dataSmoother","NormalizeDataTask","trendRemover","missingDataCleaner"]
         assert(~isfile(target));
         fid=fopen(target,'w','n','UTF-8');
         assert(fid>=0);
-        fprintf(fid,'%s',jsonencode(struct('state',st,'code',string(code),'outputs',{outputs})));
+        fprintf(fid,'%s',jsonencode(struct('state',jsonencode(st,'ConvertInfAndNaN',false),'code',string(code),'outputs',{outputs})));
         fclose(fid);
     end
     delete(f)

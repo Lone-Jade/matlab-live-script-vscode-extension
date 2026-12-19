@@ -5,6 +5,7 @@ import {TypeScriptMlxCodec} from '../../src/mlx/codec/TypeScriptMlxCodec';
 import {Writer} from '../../src/mlx/codec/Writer';
 import {applyEdit} from '../../shared/model/Editing';
 import {xml} from '../../shared/model/Markdown';
+import {affected} from '../../src/language/Dependencies';
 import {plan} from '../../src/execution/Runtime';
 
 function sample(release:Release,code='out = smoothdata(x,"movmean",3);',id='SmoothData'){
@@ -56,4 +57,17 @@ it('protects unsupported and inconsistent generated statements even in single-ce
         expect(doc.blocks[1].locked).toBeTruthy();
         expect(()=>plan(doc.blocks,'cell',1)).toThrow();
     }
+});
+
+it('invalidates downstream outputs, limits unverified saves and rejects detached task pairs',async()=>{
+    const bytes=sample('R2025a'),doc=await new TypeScriptMlxCodec().readPackage(bytes);
+    const writer=await Writer.open(bytes,doc);
+    const next=applyEdit(doc.blocks,{op:'task',id:1,change:{...doc.blocks[1].task!,input:'z'}},2);
+    const extras=['disp(out)','disp(other)'].map((content,i)=>({...doc.blocks[1],task:undefined,id:2+i,content}));
+    expect(affected([...doc.blocks,...extras],[...next,...extras])).toEqual(new Set([1,2]));
+    await expect(writer.encode(next)).rejects.toThrow();
+    await expect(writer.encode([next[1]],true)).rejects.toThrow();
+    const copy=await new TypeScriptMlxCodec().readPackage(await writer.encode(next,true));
+    expect(copy.blocks[1].task?.input).toBe('z');
+    expect(doc.blocks[1].task?.input).toBe('x');
 });

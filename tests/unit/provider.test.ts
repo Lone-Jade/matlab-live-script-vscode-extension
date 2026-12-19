@@ -1,7 +1,7 @@
 import { Runtime } from '../../src/execution/Runtime';
 import { blankPackage } from '../../src/mlx/package/Blank';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, zipSync, unzipSync } from 'fflate';
 import type * as vscode from 'vscode';
 import { MlxEditorProvider } from '../../src/editor/MlxEditorProvider';
 import { W } from '../../src/mlx/parser/Xml';
@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
     copy: vi.fn(), read: vi.fn(), stat: vi.fn(async () => ({ size: 1000 }))
 }));
 vi.mock('vscode', () => ({
-    window:{showInformationMessage:mocks.confirm,showSaveDialog:mocks.target}, commands:{executeCommand:mocks.open},
+    window:{showWarningMessage:mocks.confirm,showInformationMessage:mocks.confirm,showSaveDialog:mocks.target}, commands:{executeCommand:mocks.open},
     Uri:{parse:(s:string)=>s,joinPath:vi.fn()}, workspace: { isTrusted:true, fs: { writeFile:vi.fn(), stat: mocks.stat, readFile: mocks.read } },
     env: { clipboard: { writeText: mocks.copy } },
     EventEmitter: class {
@@ -179,4 +179,42 @@ it('shares the control switch, groups a drag and rejects stale or untrusted cont
         await send({type:'button',id:0,index:1,source:'forged()'});
         expect(calls).toEqual(['A = 51;\n ','A = 51;\n ']);
     } finally { workspace.isTrusted=true;doc.dispose();provider.dispose();vi.useRealTimers(); }
+});
+
+it('only executes a confirmed prefix for the current revision', async()=>{
+    const uri={scheme:'file',fsPath:'example.mlx'} as vscode.Uri;
+    const bridge={call:vi.fn(async(method:string)=>method==='execute'?
+        {status:'success',stdout:'ok',stderr:''}:method==='connect'?{release:'R2025a'}:{}),shutdown:async()=>{}};
+    const runtime=new Runtime('',()=>({root:'',bridge:bridge as any}),()=>{});
+    const provider=new MlxEditorProvider(uri,'',{open:()=>runtime,close:vi.fn()} as any);
+    const doc=provider.openCustomDocument(uri);
+    const parts=unzipSync(blankPackage());
+    const key='matlab/document.xml';
+    const paragraph=(x:string)=>'<w:p><w:pPr><w:pStyle w:val="code"/></w:pPr><w:r><w:t>'+x+'</w:t></w:r></w:p>';
+    const task='<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'+
+        '<mc:Choice Requires="R2019b"><w:p><w:customXml w:element="LiveAppIntegratedInline"><w:customXmlPr>'+
+        '<w:attr w:name="taskID" w:val="example"/><w:attr w:name="numOfCodeLines" w:val="0"/>'+
+        '</w:customXmlPr></w:customXml></w:p></mc:Choice></mc:AlternateContent>';
+    parts[key]=strToU8(Buffer.from(parts[key]).toString().replace(/<w:body>.*<\/w:body>/,
+        '<w:body>'+paragraph('x=1;')+task+paragraph('x=2;')+'</w:body>'));
+    mocks.read.mockResolvedValue(zipSync(parts));
+    const send=vi.fn();
+    const request={type:'run',scope:'all',id:-1,revision:1};
+    try{
+        await doc.receive({type:'ready'},send);
+        mocks.confirm.mockResolvedValueOnce(undefined);
+        await doc.receive(request,send);
+        expect(mocks.confirm).toHaveBeenCalledOnce();
+        expect(bridge.call).not.toHaveBeenCalled();
+        mocks.confirm.mockImplementationOnce(async(_msg,_options,yes)=>{
+            await doc.receive({type:'edit',revision:1,sequence:1,edit:{op:'change',id:0,text:'x=3;'}},send);
+            return yes;
+        });
+        await doc.receive(request,send);
+        expect(bridge.call).not.toHaveBeenCalled();
+        mocks.confirm.mockImplementationOnce((_msg,_options,yes)=>yes);
+        await doc.receive({...request,revision:2},send);
+        expect(bridge.call.mock.calls.filter(c=>c[0]==='execute')).toEqual([['execute',expect.objectContaining({source:'x=3;'})]]);
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({type:'jump',target:{id:1,offset:0,length:0}}));
+    }finally{await runtime.close();doc.dispose();provider.dispose();}
 });
