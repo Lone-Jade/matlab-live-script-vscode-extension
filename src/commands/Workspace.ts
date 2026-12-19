@@ -17,6 +17,8 @@ export async function collect(provider:MlxEditorProvider){
     if(paths.length>20000)omitted.push('20 000+');
     const codec=new TypeScriptMlxCodec();
     let total=0;
+    // VS Code does not guarantee findFiles ordering across scans.
+    paths.sort((a,b)=>a.fsPath<b.fsPath?-1:a.fsPath>b.fsPath?1:0);
     for(const uri of paths){
         const path=uri.fsPath;
         if(seen.has(key(path)))continue;
@@ -34,7 +36,8 @@ export async function collect(provider:MlxEditorProvider){
                 files.push({path,hash,dirty:!!open?.dirty,blocks});
             }else{
                 const open=textFile(path);
-                const content=open?.getText()??new TextDecoder('utf-8',{fatal:true}).decode(data);
+                const content=open?.isDirty?open.getText():new TextDecoder('utf-8',{fatal:true}).decode(data);
+                if(open&&!open.isDirty&&open.getText().replaceAll('\r\n','\n')!==content.replaceAll('\r\n','\n'))omitted.push(path);
                 if(content.includes('\0'))throw Error();
                 files.push({path,hash,dirty:!!open?.isDirty,blocks:[{id:0,kind:'code',content,style:'code',runs:[],outputIds:[]}]});
             }
@@ -58,7 +61,7 @@ export async function preview(provider:MlxEditorProvider,rename=false){
     if(!input)return;
     const {files,omitted}=await collect(provider);
     const choices=definitions(files,input).map(d=>({label:vscode.workspace.asRelativePath(d.path),description:d.kind+' · '+d.scope,d}));
-    if(!choices.length)throw Error(ui.noDefinition+' · '+omitted.length);
+    if(!choices.length)throw Error(ui.noWorkspaceDefinition+' · '+omitted.length);
     const choice=choices.length===1?choices[0]:await vscode.window.showQuickPick(choices,{title:ui.lookupName});
     if(!choice)return;
     const name=rename?await vscode.window.showInputBox({title:ui.newName,validateInput:s=>identifier(s)&&s!==input?undefined:ui.badName}):input;
@@ -80,5 +83,7 @@ export async function display(plan:Preview){
     const uri=vscode.Uri.from({scheme:'mlx-references',path:'/Review-'+(++seq)+'.diff'});
     previews.set(uri.path,describe(plan));
     const doc=await vscode.workspace.openTextDocument(uri);
-    await vscode.window.showTextDocument(doc,{preview:true,viewColumn:vscode.ViewColumn.Beside});
+    const column=vscode.window.activeTextEditor?.document.uri.scheme==='mlx-references'?
+        vscode.ViewColumn.Active:vscode.ViewColumn.Beside;
+    await vscode.window.showTextDocument(doc,{preview:true,viewColumn:column});
 }

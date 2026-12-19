@@ -50,7 +50,8 @@ install('0.10.1');
 install(version);
 console.log('PASS clean install, uninstall, reinstall and upgrade');
 if(!process.argv.includes('--cli')){
-    const tests=['installed/offline'];
+    const tests=['installed/offline','installed/rename'];
+    if(process.argv.includes('--engine'))tests.push('installed/rename --zh-cn');
     if(process.argv.includes('--versions'))tests.push('e2e/runtime --dark');
     if(process.argv.includes('--engine'))tests.push('e2e/reader --zh-cn','e2e/runtime --dark',
         'e2e/controls --zh-cn','e2e/smart --engine --dark','e2e/output --zh-cn','e2e/output --results --dark');

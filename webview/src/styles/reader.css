@@ -187,3 +187,10 @@ mjx-container[display="true"] { display: block; text-align: center; margin: 14px
 .grid-editor table { border-collapse:collapse; margin-top:8px; }
 .grid-editor td { border:1px solid var(--vscode-panel-border); }
 .grid-editor input { padding:6px; border:0; color:inherit; background:transparent; }
+.nav-search>div {display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:6px 0}
+.nav-search input,figure input {background:var(--vscode-input-background); color:var(--vscode-input-foreground); border:1px solid var(--vscode-input-border,transparent); border-radius:3px; padding:4px 7px}
+.nav-search input:focus,figure input:focus {outline:1px solid var(--vscode-focusBorder)}
+.nav-search>div button {display:inline-flex; width:auto; margin:0}
+.nav-search label,figure label {display:inline-flex; align-items:center; gap:5px}
+figure>img {display:block;margin:12px auto}
+figure figcaption {gap:12px}

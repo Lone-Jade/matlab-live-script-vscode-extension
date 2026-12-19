@@ -1,4 +1,7 @@
 {
+  "rename": "MATLAB Live Script: 重命名工作区符号",
+  "undoRename": "MATLAB Live Script: 撤销工作区重命名",
+  "renameRecovery": "MATLAB Live Script: 查看重命名备份",
   "references": "MATLAB Live Script: 预览工作区引用",
   "selectVersion": "MATLAB Live Script: 为当前文档选择 MATLAB 版本",
   "interpreters": "额外的 Python 解释器绝对路径。每个版本使用独立且已安装匹配 MATLAB Engine 的环境。",

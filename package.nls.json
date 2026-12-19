@@ -1,4 +1,7 @@
 {
+  "rename": "MATLAB Live Script: Rename Workspace Symbol",
+  "undoRename": "MATLAB Live Script: Undo Workspace Rename",
+  "renameRecovery": "MATLAB Live Script: Show Rename Backups",
   "references": "MATLAB Live Script: Preview Workspace References",
   "selectVersion": "MATLAB Live Script: Select MATLAB Version for This Document",
   "interpreters": "Additional absolute Python interpreter paths with MATLAB Engine. Use one isolated interpreter per MATLAB release.",

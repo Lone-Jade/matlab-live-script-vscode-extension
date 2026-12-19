@@ -44,6 +44,16 @@ export function references(files:Source[],target:Definition,name:string,omitted:
         if(local.length>1)flag('Duplicate definitions');
         if(!own&&local.length&& !target.prefix)flag('Shadowed function');
         const variables=idx.symbols.filter(s=>!s.fn&&s.name===target.name);
+        if(target.kind==='variable'&&!variables.some(s=>s.scope===target.scope))flag('Variable scope changed');
+        if(target.kind==='local'&&local.length!==1)flag('Function scope changed');
+        if(idx.lines.some(l=>/\bfunction\b/.test(l.text)&&l.continued))flag('Continued declaration');
+        if(target.prefix&&idx.symbols.some(s=>s.name===target.prefix.split('.')[0]))flag('Package shadowing');
+        const offsets=new Map<number,number[]>();
+        for(const b of file.blocks)if(b.kind==='code'){
+            const starts=[0];
+            for(const m of b.content.matchAll(/\r\n?|\n/g))starts.push(m.index+m[0].length);
+            offsets.set(b.id,starts);
+        }
         for(const [row,l] of idx.lines.entries()){
             const scope=idx.scopes[row];
             if(target.kind==='variable'&&target.scope!==scope)continue;
@@ -58,7 +68,7 @@ export function references(files:Source[],target:Definition,name:string,omitted:
                     if(!qualified)flag('Unqualified package reference');
                     continue;
                 }
-                if(!target.prefix&&/\.\s*$/.test(head))continue;
+                if((!pub||!target.prefix)&&/\.\s*$/.test(head))continue;
                 if(target.kind!=='variable'){
                     if(!declaration&&(!/^\s*\(/.test(tail)&&!/@(?:\w+\.)*$/.test(head)))flag('Unresolved usage');
                     if(variables.some(s=>s.scope===scope))flag('Shadowed variable');
@@ -69,7 +79,8 @@ export function references(files:Source[],target:Definition,name:string,omitted:
                 if(b.locked||b.controls?.length)flag('Control or protected range');
                 if(idx.marks.length)flag('Incomplete syntax');
                 const before=doc.rows[row].text;
-                result.push({file,id:p.id,offset:p.offset,line:p.line,column:col,before,after:before.slice(0,col)+name+before.slice(col+target.name.length)});
+                const offset=offsets.get(p.id)![p.line]+col;
+                result.push({file,id:p.id,offset,line:p.line,column:col,before,after:before.slice(0,col)+name+before.slice(col+target.name.length)});
             }
         }
     }

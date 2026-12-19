@@ -43,6 +43,9 @@
       }
     ],
     "commands": [
+      {"command":"matlabLiveScript.rename","title":"%rename%","enablement":"isWorkspaceTrusted"},
+      {"command":"matlabLiveScript.undoRename","title":"%undoRename%","enablement":"isWorkspaceTrusted"},
+      {"command":"matlabLiveScript.renameRecovery","title":"%renameRecovery%","enablement":"isWorkspaceTrusted"},
       {"command":"matlabLiveScript.references","title":"%references%","enablement":"isWorkspaceTrusted"},
       {
         "command": "matlabLiveScript.selectVersion",
