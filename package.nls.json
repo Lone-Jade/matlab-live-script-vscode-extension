@@ -1,4 +1,5 @@
 {
+  "references": "MATLAB Live Script: Preview Workspace References",
   "selectVersion": "MATLAB Live Script: Select MATLAB Version for This Document",
   "interpreters": "Additional absolute Python interpreter paths with MATLAB Engine. Use one isolated interpreter per MATLAB release.",
   "roots": "Additional absolute MATLAB installation folders.",

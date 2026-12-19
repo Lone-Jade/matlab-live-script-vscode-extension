@@ -1,4 +1,5 @@
 {
+  "references": "MATLAB Live Script: 预览工作区引用",
   "selectVersion": "MATLAB Live Script: 为当前文档选择 MATLAB 版本",
   "interpreters": "额外的 Python 解释器绝对路径。每个版本使用独立且已安装匹配 MATLAB Engine 的环境。",
   "roots": "额外的 MATLAB 安装根目录绝对路径。",

@@ -44,6 +44,11 @@ class MlxDocument implements vscode.CustomDocument {
     private message?: Extract<Response,{type:'document'}|{type:'notice'|'error'}>;
     private blocks:Block[] = [];
     private saved?:Block[];
+    workspaceState(){
+        const phase=this.runtime?.state.phase;
+        return {blocks:this.blocks,hash:this.hash,dirty:this.saved!==this.blocks,
+            busy:this.writing||!!this.active||!this.writer||!!phase&&['Queued','Starting','Running','Stopping'].includes(phase)};
+    }
     private writing = false;
 
     private runtime?:Runtime;
@@ -394,6 +399,11 @@ class MlxDocument implements vscode.CustomDocument {
 
 export class MlxEditorProvider implements vscode.CustomEditorProvider<MlxDocument> {
     private panels=new Map<vscode.WebviewPanel,MlxDocument>();
+    opened(path:string){
+        const key=(s:string)=>process.platform==='win32'?s.toLowerCase():s;
+        return [...this.panels.values()].find(d=>key(d.uri.fsPath)===key(path));
+    }
+    snapshot(path:string){return this.opened(path)?.workspaceState();}
     async saveResults() {
         const doc=[...this.panels].find(([panel])=>panel.active)?.[1];
         if(!doc) return vscode.window.showInformationMessage(ui.selectEditor);

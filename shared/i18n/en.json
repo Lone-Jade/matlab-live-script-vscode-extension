@@ -1,4 +1,8 @@
 {
+  "lookupName": "MATLAB identifier",
+  "newName": "New MATLAB identifier",
+  "noDefinition": "Definition not found. Files skipped",
+  "localOnlyScan": "Open a trusted local workspace.",
   "docFind": "Outline & search",
   "docReplace": "Replace all",
   "docTimeout": "Invalid, timed out or too many matches",

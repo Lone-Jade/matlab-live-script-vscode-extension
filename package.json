@@ -43,6 +43,7 @@
       }
     ],
     "commands": [
+      {"command":"matlabLiveScript.references","title":"%references%","enablement":"isWorkspaceTrusted"},
       {
         "command": "matlabLiveScript.selectVersion",
         "title": "%selectVersion%",

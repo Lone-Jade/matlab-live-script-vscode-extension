@@ -1,4 +1,5 @@
 import { LanguageServices } from './language/LanguageSession';
+import {preview,registerPreviews} from './commands/Workspace';
 import { setLanguage } from '../shared/i18n';
 import { configure, tr } from './l10n';
 import * as vscode from 'vscode';
@@ -17,7 +18,8 @@ export function activate(context: vscode.ExtensionContext) {
     const backups = join(context.globalStorageUri.fsPath,'backups');
     runtimes = new RuntimeManager(context);
     const language=new LanguageServices();
-    context.subscriptions.push(language);
+    registerPreviews(context);
+    context.subscriptions.push(language,vscode.commands.registerCommand('matlabLiveScript.references',()=>preview(provider).then(()=>undefined)));
     const provider = new MlxEditorProvider(context.extensionUri,backups,runtimes,language);
     context.subscriptions.push(provider, vscode.window.registerCustomEditorProvider(
         'matlabLiveScript.reader',provider,{supportsMultipleEditorsPerDocument:true}

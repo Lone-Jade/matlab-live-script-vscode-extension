@@ -1,4 +1,8 @@
 {
+  "lookupName": "MATLAB 标识符",
+  "newName": "新的 MATLAB 标识符",
+  "noDefinition": "未找到定义，跳过文件数",
+  "localOnlyScan": "请打开受信任的本地工作区。",
   "docFind": "大纲与搜索",
   "docReplace": "全部替换",
   "docTimeout": "表达式无效、搜索超时或匹配过多",
