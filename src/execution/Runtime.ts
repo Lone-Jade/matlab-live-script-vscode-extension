@@ -14,7 +14,7 @@ import type { Transport } from '../bridge/PythonBridge';
 import {localFunctions} from './LocalFunctions';
 
 import {selectedBlocks} from './ExecutionPlan';
-import {taskSource} from '../../shared/model/LiveTask';
+import {executionSource} from './TaskAdapters';
 
 export function plan(blocks:Block[], scope:Scope, id:number) {
     return planSelection(blocks,selectedBlocks(blocks,scope,id));
@@ -30,8 +30,8 @@ export function planSelection(blocks:Block[],selected:Block[]) {
         throw Error(tr('Run a code block that calls these local functions.'));
     if (!cells.length) throw Error(tr('No runnable code.'));
     const ordinals = new Map(blocks.filter(b=>b.kind==='code').map((b,i)=>[b.id,i+1]));
-    return cells.map(b=>({id:b.id,source:b.task?taskSource(b.task):definitions.scripts.get(b.id)??b.content,ordinal:ordinals.get(b.id)!,
-        ...(definitions.source ? {functions:definitions.source,locations:definitions.locations} : {})}));
+    return cells.map(b=>({id:b.id,source:b.task?executionSource(b.task):definitions.scripts.get(b.id)??b.content,ordinal:ordinals.get(b.id)!,
+        ...(definitions.source && !b.task ? {functions:definitions.source,locations:definitions.locations} : {})}));
 }
 
 import type {StartupQueue} from './StartupQueue';

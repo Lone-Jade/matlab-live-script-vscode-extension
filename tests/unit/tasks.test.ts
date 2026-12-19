@@ -31,6 +31,10 @@ for(const release of ['R2024b','R2025a'] as const)it(release+' round trips nativ
     const writer=await Writer.open(bytes,doc);
     const task=doc.blocks[1].task!;
     expect(task.kind).toBe('SmoothData');
+    const [step]=plan(doc.blocks,'all',-1);
+    expect(step.source).toContain("exist('x','var')");
+    expect(step.source).toContain('smoothdata(x,"movmean",3)');
+    expect(plan(doc.blocks,'cell',1)).toEqual([step]);
     const change={...task,amount:5};
     const next=applyEdit(doc.blocks,{op:'task',id:1,change},2);
     const saved=await writer.encode(next,true);
