@@ -1,20 +1,16 @@
 # 23 GitHub 公开前检查
 
-项目源码采用 [MIT 许可证](../LICENSE)，目标仓库为 [Lone-Jade/matlab-live-script-vscode-extension](https://github.com/Lone-Jade/matlab-live-script-vscode-extension)。本轮只推送 main 分支，保留原有历史。npm 的 private 设置用于防止误发布。GitHub Release、标签、VSIX 和 Marketplace 发布均不在本次范围内。
+项目源码采用 [MIT 许可证](../LICENSE)，目标仓库为 [Lone-Jade/matlab-live-script-vscode-extension](https://github.com/Lone-Jade/matlab-live-script-vscode-extension)。本轮仅公开经审查的 main、v0.13.0 标签及 GitHub 预览版附件。保留 npm 的 private 标志，禁止误发 npm。工作流不执行发布，不上传 MLX 样本。未安排 Marketplace 发布。
 
-## 已执行
+## v0.13.0 复核
 
-- 使用 `npm run audit:release` 检查当前跟踪文件、所有本地引用可达的 Git 对象、提交与标签元数据。输出 test-results/release-audit.json，仅记录计数、依赖和版本，不打印匹配到的隐私内容。常见令牌、私钥、用户主目录、私有样本文件名未命中。规则扫描无法证明不存在所有秘密。
-- 邮箱样式命中来自第三方声明和锁文件。提交使用 GitHub noreply。当前协作约定、历史 README、发布者 ID 及测试引用仍可关联维护者身份。公开前逐项确认保留范围。历史保持原样，若需要清理须先决定脱敏范围及历史迁移方式。
-- .local、.env、VSIX、安装配置、测试输出、构建目录及 MLX 样本默认不进入仓库。打包使用 .vscodeignore 白名单。独立 `npm run verify:vsix` 核对清单、文件名、大小写、重复项、源文件字节、公式模块引用及 SHA-256。
-- 锁文件含 17 个直接依赖、12 个直接开发依赖，共 467 个非根包条目（含传递、重复版本和平台可选包）。按构建收集的模块路径生成 [38 份打包组件声明](../THIRD_PARTY_NOTICES.md)。核对 npm 元数据及随包许可文本。10 个 vsce-sign 相关工具包使用 SEE LICENSE IN LICENSE.txt，公开前单独复核工具使用条件。保持第三方归属和许可证原文。
-- 英文首页和中文说明互链，开发证据用中文。仅使用自建阻尼振荡示例截取编辑器内容。工作流只读仓库，完整拉取历史，三平台执行锁定安装、本地检查和声明差异核对，只归档摘要。
+- [x] MIT、独立维护声明及[来源清单](09-参考项目与许可证.md)。空白模板来自自建单行文档的空结构。原生状态采集脚本仅调用本机安装的任务类，采集结果、MATLAB 示例、引擎及程序文件不分发。
+- [x] 复核当前文件、Git 历史和提交元数据。使用 GitHub noreply 提交，保留 AGENTS 中与发布者一致的别名。邮箱样式命中来自第三方声明和锁文件。六张自建截图仅保留演示内容。维护者通过仓库联系，[安全报告指南](../SECURITY.md) 要求避免在公开议题披露敏感细节。
+- [x] 使用 `npm run audit:release` 扫描跟踪文件和所有本地引用可达对象。未匹配常见凭据、用户主目录及私有文件类型。规则检查不能证明不存在任何秘密。报告 private 字段指 npm 设置，publicRelease 为 false 表示检查脚本不执行发布。
+- [x] 复查忽略清单、相对链接和安装包白名单。`npm run verify:vsix` 检查路径、大小写、重复项、内容一致性和摘要。VSIX 不带签名，另附 SHA-256。校验值可核对传输完整性，无法代替签名。
+- [x] 锁文件登记 17 个直接依赖、12 个直接开发依赖，共 467 个非根条目。核对打包脚本生成的[38 份组件声明](../THIRD_PARTY_NOTICES.md)，包含许可文本和归属。10 个使用单独许可文本的 vsce-sign 包仅属于构建链，不随 VSIX 分发。公式资源随离线模块打包。升级 fflate 后 npm audit --omit=dev 未报告漏洞。完整审计仍有 7 项中危开发依赖告警，涉及 @vscode/vsce、cheerio、cheerio-select、css-select、css-what、glob 和 minimatch，未报告高危或严重告警。需跟踪构建工具上游升级。
+- [x] 公开前核对远端仓库边界。原仓库只有 main，未发现已有标签、发布、开放议题或额外工作流。离线矩阵以只读权限拉取历史，仅归档测试摘要。切换可见性前核对最终提交的三平台结果。
 
-## 公开前仍需完成
+## 发布核验
 
-- [x] 确认项目采用 MIT 许可证，保留独立维护说明和第三方声明。
-- [ ] 分发二进制包前核实历史样本、空白模板、参考项目、图标、标识和第三方分发条件，复核 [来源清单](09-参考项目与许可证.md)。
-- [ ] 审阅 AGENTS.md、Git 作者身份、publisher 与历史匹配项。确认公开仓库名、维护者联系方式及私密漏洞报告渠道。
-- [ ] 人工复核截图和二进制资源，复查依赖安全公告与锁文件。当前审查不包含在线漏洞数据库检索。
-- [ ] 审批远端与公开方式后运行 GitHub 托管矩阵，补齐 macOS 实机与原生 Linux 桌面验证，明确 VS Code 最低版本实测范围。
-- [ ] 独立确认发布渠道和签名流程。当前工作流没有发布步骤或发布凭据。
+以 [GitHub Actions](https://github.com/Lone-Jade/matlab-live-script-vscode-extension/actions) 和[预览版附件](https://github.com/Lone-Jade/matlab-live-script-vscode-extension/releases/tag/v0.13.0) 为准。仅发布通过验收的提交。在独立目录匿名下载附件并与本地受测安装包比对。Windows 实测与跨平台离线测试的边界见[验收记录](30-v0.13验收报告.md)。macOS、Linux 原生桌面及声明的最低 VS Code 版本仍需实测。
