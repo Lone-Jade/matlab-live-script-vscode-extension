@@ -16,7 +16,9 @@ import { Writer } from '../mlx/codec/Writer';
 import { applyEdit } from '../../shared/model/Editing';
 import type { Block } from '../../shared/model/Document';
 import { digest,writeLocal } from './Storage';
-import { plan, type Runtime } from '../execution/Runtime';
+import {preflight} from '../execution/ExecutionPlan';
+import type {Scope} from '../../shared/protocol/Runtime';
+import { plan, planSelection, type Runtime } from '../execution/Runtime';
 import { prepareResults } from '../execution/ResultSnapshot';
 import { basename } from 'node:path';
 import type { RuntimeManager } from '../execution/RuntimeManager';
@@ -260,6 +262,26 @@ class MlxDocument implements vscode.CustomDocument {
         await this.refresh();
     }
 
+    private async runSelection(runtime:Runtime,scope:Scope,id:number,send:(message:Response)=>void,origin:'manual'|'button') {
+        const {revision,blocks}=this;
+        const {selected,blocked,skipped}=preflight(blocks,scope,id);
+        if(!blocked)return runtime.start(planSelection(blocks,selected),origin);
+        send({type:'jump',revision,target:{id:blocked.id,offset:0,length:0}});
+        const label=blocked.content.slice(0,100).replace(/[\r\n]/g,' ');
+        if(!selected.some(b=>b.kind==='code'&&b.content.trim()))
+            throw Error(tr('Nothing can run before {0}.',label));
+        const cells=planSelection(blocks,selected);
+        const action=tr('Run preceding steps');
+        const summary=tr('Stop before {0}. Run only these code blocks: {1}',label,cells.map(c=>c.ordinal).join(', '));
+        const answer=await vscode.window.showWarningMessage(summary,{modal:true},action);
+        if(answer!==action)return;
+        if(this.closed||this.active||this.runtime!==runtime||!vscode.workspace.isTrusted||
+            this.revision!==revision||this.blocks!==blocks||!this.writer)
+            throw Error(tr('The document changed or is read-only. Check it and try again.'));
+        send({type:'notice',text:tr('Not run this time: {0} and all later steps in the selection.',label)});
+        return runtime.start(cells,origin,undefined,skipped);
+    }
+
     async receive(input:unknown,send:(message:Response)=>void,origin='') {
         if (this.closed) return;
         const notice = (text:string)=>send({type:'notice',text});
@@ -283,7 +305,7 @@ class MlxDocument implements vscode.CustomDocument {
                         runtime.policies(next);
                     } else {
                         if (c.type!=='button' || policy.scope==='none') throw Error(ui.controlLocked);
-                        await runtime.start(plan(this.blocks,policy.scope,id),'button');
+                        await this.runSelection(runtime,policy.scope,id,send,'button');
                     }
                 } catch(e) { notice((e as Error).message); }
                 return;
@@ -309,7 +331,7 @@ class MlxDocument implements vscode.CustomDocument {
             } else if (input.type==='stop') await runtime.stop();
             else if (input.type==='run') {
                 if (!this.writer || input.revision!==this.revision || this.active) return notice(tr('The document changed or is read-only. Check it and try again.'));
-                try { await runtime.start(plan(this.blocks,input.scope,input.id)); }
+                try { await this.runSelection(runtime,input.scope,input.id,send,'manual'); }
                 catch(e) { notice((e as Error).message); }
             }
             return;

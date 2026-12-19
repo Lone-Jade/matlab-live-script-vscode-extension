@@ -1,4 +1,6 @@
 import '../environment.mjs';
+import {preflight} from '../../src/execution/ExecutionPlan';
+import {planSelection} from '../../src/execution/Runtime';
 import { it, expect, vi } from 'vitest';
 import { resolve } from 'node:path';
 import { Runtime,plan } from '../../src/execution/Runtime';
@@ -161,4 +163,16 @@ it('运行还未完成时终止会话，迟到的结果不覆盖关闭状态',as
     await work;
     expect(d.state.phase).toBe('Disconnected');
     expect(d.state.results[0]).toMatchObject({stale:true,status:'cancelled'});
+});
+
+it('preflights the selected range and never resumes after an unsupported task',()=>{
+    const task:Block={...blocks[0],id:9,kind:'unknown',content:'Live Task · unknown'};
+    const doc=[blocks[0],blocks[1],blocks[3],task,{...blocks[0],id:4},{...blocks[1],id:5}];
+    const check=preflight(doc,'all',-1);
+    expect(check.skipped).toEqual([9,4,5]);
+    expect(planSelection(doc,check.selected).map(b=>b.id)).toEqual([0,1,3]);
+    expect(()=>plan(doc,'all',-1)).toThrow();
+    expect(preflight(doc,'cell',4).blocked).toBeUndefined();
+    expect(preflight([task,...blocks],'section',1).selected).toHaveLength(0);
+    expect(preflight([...blocks,task],'section',1).blocked).toBeUndefined();
 });

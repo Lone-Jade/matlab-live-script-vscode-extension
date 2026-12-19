@@ -107,5 +107,9 @@
   "Reading Live Script…": "正在读取 Live Script…",
   "Stop MATLAB": "停止 MATLAB",
   "Cannot determine local function boundaries in block {0}.": "无法判断块 {0} 的局部函数边界。",
-  "Block {0}, line {1}": "块 {0}，第 {1} 行"
+  "Block {0}, line {1}": "块 {0}，第 {1} 行",
+  "Nothing can run before {0}.": "在 {0} 之前没有可运行步骤。",
+  "Run preceding steps": "只运行前面的步骤",
+  "Stop before {0}. Run only these code blocks: {1}": "将在 {0} 之前停止，仅运行以下代码块 {1}",
+  "Not run this time: {0} and all later steps in the selection.": "本次未运行 {0} 及所选范围内的后续步骤。"
 }

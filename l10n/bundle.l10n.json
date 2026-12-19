@@ -107,5 +107,9 @@
   "Reading Live Script…": "Reading Live Script…",
   "Stop MATLAB": "Stop MATLAB",
   "Cannot determine local function boundaries in block {0}.": "Cannot determine local function boundaries in block {0}.",
-  "Block {0}, line {1}": "Block {0}, line {1}"
+  "Block {0}, line {1}": "Block {0}, line {1}",
+  "Nothing can run before {0}.": "Nothing can run before {0}.",
+  "Run preceding steps": "Run preceding steps",
+  "Stop before {0}. Run only these code blocks: {1}": "Stop before {0}. Run only these code blocks: {1}",
+  "Not run this time: {0} and all later steps in the selection.": "Not run this time: {0} and all later steps in the selection."
 }

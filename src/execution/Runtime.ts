@@ -13,19 +13,15 @@ import { busy, type CellResult, type RuntimeState, type Scope } from '../../shar
 import type { Transport } from '../bridge/PythonBridge';
 import {localFunctions} from './LocalFunctions';
 
+import {selectedBlocks} from './ExecutionPlan';
+import {taskSource} from '../../shared/model/LiveTask';
+
 export function plan(blocks:Block[], scope:Scope, id:number) {
-    let selected = blocks;
-    if (scope!=='all') {
-        const i = blocks.findIndex(b=>b.id===id && b.kind==='code');
-        if (i<0) throw Error(tr('Select a code block first.'));
-        let from = i, to = i+1;
-        if (scope==='section') {
-            while (from>0 && blocks[from-1].kind!=='break') from--;
-            while (to<blocks.length && blocks[to].kind!=='break') to++;
-        }
-        selected = blocks.slice(from,to);
-    }
-    if (selected.some(b=>b.kind==='unknown' || (b.kind==='code' && b.locked)))
+    return planSelection(blocks,selectedBlocks(blocks,scope,id));
+}
+
+export function planSelection(blocks:Block[],selected:Block[]) {
+    if (selected.some(b=>(b.kind==='unknown'&&!b.taskHeader) || (b.kind==='code' && b.locked)))
         throw Error(tr('The selection includes a task or an unknown object. Run individual code blocks or open the file in MATLAB.'));
     if (selected.some(b=>b.controls?.some(c=>c.invalid))) throw Error(ui.invalidControl);
     const definitions=localFunctions(blocks);
@@ -34,7 +30,7 @@ export function plan(blocks:Block[], scope:Scope, id:number) {
         throw Error(tr('Run a code block that calls these local functions.'));
     if (!cells.length) throw Error(tr('No runnable code.'));
     const ordinals = new Map(blocks.filter(b=>b.kind==='code').map((b,i)=>[b.id,i+1]));
-    return cells.map(b=>({id:b.id,source:definitions.scripts.get(b.id)??b.content,ordinal:ordinals.get(b.id)!,
+    return cells.map(b=>({id:b.id,source:b.task?taskSource(b.task):definitions.scripts.get(b.id)??b.content,ordinal:ordinals.get(b.id)!,
         ...(definitions.source ? {functions:definitions.source,locations:definitions.locations} : {})}));
 }
 
@@ -214,7 +210,7 @@ export class Runtime {
         void old?.shutdown();
     }
 
-    async start(cells:ReturnType<typeof plan>=[],origin:ExecutionOrigin='manual',replace?:Prepare) {
+    async start(cells:ReturnType<typeof plan>=[],origin:ExecutionOrigin='manual',replace?:Prepare,skipped:number[]=[]) {
         if (busy(this.state.phase) || this.refreshing || this.shuttingDown) return;
         this.scheduler.cancel();
         this.update({origin});
@@ -281,6 +277,11 @@ export class Runtime {
             }
             const bridge = this.bridge;
             this.update({message:undefined});
+            if(skipped.length){
+                const results={...this.state.results};
+                for(const id of skipped)if(results[id])results[id]={...results[id],stale:true};
+                this.update({results});
+            }
             for (const cell of cells) {
                 if (this.stopRequested || version!==this.revision) break;
                 const since = Date.now();
