@@ -1,10 +1,24 @@
 # MATLAB Live Script for VS Code
 
-**v0.12.0**　正文默认可视化，支持 Markdown 切换、图片与普通表格、全文查找替换，以及带预览和整体撤销的工作区重命名。
+[English](README.md) · [验收报告](docs/30-v0.13验收报告.md) · [GitHub 预览版](https://github.com/Lone-Jade/matlab-live-script-vscode-extension/releases/tag/v0.13.0)
+
+## v0.13.0 预览版
+
+从预览版附件下载未签名的 VSIX 和 SHA-256 校验文件。安装前核对摘要，先用文档副本试用。
+
+脚本与局部函数可以同块编写。单独运行调用方时会加载所需的函数定义，跳过其他块的脚本语句。支持嵌套、递归、参数验证和多输出。
+
+已有的平滑、归一化、去趋势和缺失数据任务可在识别成功后修改参数。输入数值向量名或选择普通表的单个数值列，核对生成代码后点击运行。删除缺失行时，独立时间向量保持不变，可用删除标记同步时间。
+
+首批适配手动运行、标准输出名、未开启任务内绘图的部分布局。支持移动平均与中位数、标准化与缩放、均值中心化、一阶或二阶趋势、查找缺失值、线性填充和删除。遇到不支持的任务，可确认后仅运行之前的步骤。未验证的保存组合请另存副本。
+
+![平滑数据](docs/images/tasks-013-zh-cn.png)
+
+正文默认可视化，支持 Markdown 切换、图片与普通表格、全文查找替换，以及带预览和整体撤销的工作区重命名。
 
 支持 R2024b 和 R2025a 同版保存、智能保留历史输出及双向转换副本。
 
-**v0.12.0 本地构建**　可在运行时侧栏为每份文档选择 MATLAB 版本。多个会话依次启动，就绪后可并行运行。
+可在运行时侧栏为每份文档选择 MATLAB 版本。多个会话依次启动，就绪后可并行运行。
 
 在 VS Code 中开发 MATLAB 脚本、阅读和编辑二进制 Live Script，并用真实 MATLAB 会话执行代码。本项目独立维护，普通 .m 文件的运行与语言服务建议使用 MathWorks 官方扩展。
 
@@ -14,15 +28,13 @@
 
 扩展界面跟随 VS Code 显示语言，支持简体中文和英文，其他语言使用英文。通过命令面板的 `Configure Display Language` 切换并重启窗口。用户文档、图题、变量名及 MATLAB 输出保留原文。
 
-[English](README.md) · [验收报告](docs/26-v0.10验收报告.md)
-
 ![简体中文浅色主题下的阻尼振荡实验](docs/images/zh-cn-light.png)
 
 ## 从这里开始
 
 从源码构建时，在项目根目录用 Node.js 24 和 npm 依次运行 `npm ci` 和 `npm run package`。安装包不纳入 Git。已有安装包可跳过构建。
 
-在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.12.0.vsix`。安装后打开本地 .mlx 文件。离线阅读和编辑无需 Python、MATLAB 或 MathWorks 官方扩展。
+在 Microsoft VS Code 的扩展面板中选择“…” → “从 VSIX 安装…”，选择 `matlab-live-script-0.13.0.vsix`。安装后打开本地 .mlx 文件。离线阅读和编辑无需 Python、MATLAB 或 MathWorks 官方扩展。
 
 如果首次冷启动时 VS Code 已经显示二进制文本提示，等窗口加载后关闭并重开文件，或在标签页右键选择“重新打开方式” → “MATLAB Live Script Editor”。更多操作见 [编辑器使用说明](resources/README.md)。
 
@@ -63,7 +75,7 @@
 | macOS Apple Silicon | 已准备 CI，未实机验证 |
 | Remote SSH、WSL 远程宿主和浏览器 | 不承诺完整执行支持 |
 
-大文档在视口前后各预载约一屏，快速滚动时短暂显示纯文本。离屏内容可能无法通过浏览器全文查找。公式按首次需要加载。局部函数请放在独立代码块中，每个函数以 `end` 结束。运行调用处即可使用当前文档的函数。Live Task 仍需 MATLAB 桌面版。详见[平台说明](docs/22-跨平台兼容性.md)。
+大文档在视口前后各预载约一屏，快速滚动时短暂显示纯文本。离屏内容可能无法通过浏览器全文查找。公式按首次需要加载。每个局部函数完整写在一个块内，函数定义和结尾的 `end` 分别独占一行。运行调用处即可使用当前文档的函数。详见[平台说明](docs/22-跨平台兼容性.md)。
 
 首次运行建议在独立环境安装匹配 MATLAB 的 Engine，再将 `matlabLiveScript.pythonPath` 与 `matlabLiveScript.matlabRoot` 设为本机绝对路径。用命令面板检查环境，可手动复制脱敏报告。Ctrl+Enter 运行本块，Shift+Enter 运行并前进，Ctrl+Shift+Enter 运行本节，Ctrl+Alt+Enter 运行全文。
 
@@ -89,7 +101,7 @@
 
 本扩展采用 [MIT 许可证](LICENSE)。随包组件保留各自的[第三方许可](THIRD_PARTY_NOTICES.md)。运行 MATLAB 代码需另行安装 MATLAB 并取得相应授权。
 
-使用 `npm run ci` 执行离线测试、平台测试、类型检查、打包及审查。准备 0.11.0 和 0.12.0 两个 VSIX 并指定 `VSCODE_EXECUTABLE`，运行 `npm run test:installed` 验证隔离安装。按[双版本复测说明](docs/26-v0.10验收报告.md)配置后追加 `-- --versions` 验证切换。完整的 `-- --engine` 还需要中文语言包、演示文件、MATLAB 和本机 Engine。性能测试见[复测说明](benchmark/README.md)。
+使用 `npm run ci` 执行离线测试、平台测试、类型检查、打包及审查。准备 0.11.0、0.12.0 和 0.13.0 三个 VSIX 并指定 `VSCODE_EXECUTABLE`，运行 `npm run test:installed` 验证隔离安装。按[双版本复测说明](docs/26-v0.10验收报告.md)配置后追加 `-- --versions` 验证切换。完整的 `-- --engine` 还需要中文语言包、演示文件、MATLAB 和本机 Engine。性能测试见[复测说明](benchmark/README.md)。
 
 ## 文档索引
 
@@ -120,7 +132,7 @@
 | 智能编辑与回归测试 | [19 v0.7 验收报告](docs/19-v0.7验收报告.md) |
 | 带结果副本与 R2025a 往返验证 | [20 v0.8 验收报告](docs/20-v0.8验收报告.md) |
 
-更多资料见[性能基准](docs/21-性能优化与基准测试.md)、[公开前检查](docs/23-GitHub公开检查清单.md)和[本地验收](docs/26-v0.10验收报告.md)。
+更多资料见[性能基准](docs/21-性能优化与基准测试.md)、[公开前检查](docs/23-GitHub公开检查清单.md)和[本地验收](docs/30-v0.13验收报告.md)。
 
 ## 目录导览
 

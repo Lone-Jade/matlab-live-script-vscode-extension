@@ -10,9 +10,7 @@ import { createHash } from 'node:crypto';
 const { MATLAB_ROOT, VSCODE_EXECUTABLE: executablePath } = process.env;
 if (!MATLAB_ROOT || !executablePath) throw new Error('界面测试需要设置 MATLAB_ROOT 和 VSCODE_EXECUTABLE');
 
-import {processes} from '../platform/processes.cjs';
-const baseline = processes();
-const added = ()=>processes().filter(id=>!baseline.includes(id));
+import {runtimeProcesses} from '../platform/processes.cjs';
 const out = resolve('test-results');
 await mkdir(out, { recursive: true });
 const dir=await mkdtemp(join(out,'controls-'));
@@ -28,6 +26,7 @@ await mkdir(join(profile, 'User'));
 const {locale,t} = await language(profile);
 const dark = process.argv.includes('--dark');
 await writeFile(join(profile, 'User/settings.json'), JSON.stringify({
+    ...(process.env.MLX_PYTHON ? {'matlabLiveScript.pythonPath':process.env.MLX_PYTHON,'matlabLiveScript.matlabRoot':MATLAB_ROOT} : {}),
     'workbench.colorTheme': dark ? 'Default Dark Modern' : 'Default Light Modern',
     'workbench.startupEditor': 'none', 'workbench.tips.enabled': false,
     'telemetry.telemetryLevel': 'off', 'update.mode': 'none',
@@ -40,6 +39,7 @@ const app = await electron.launch({ executablePath, timeout: 30000, args: [
     '--skip-welcome','--skip-release-notes','--disable-updates','--disable-telemetry',
     '--locale='+locale, '--new-window'
 ] });
+const added = runtimeProcesses(app.process().pid);
 let page;
 try {
     page = await app.firstWindow();

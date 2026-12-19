@@ -47,11 +47,16 @@ install(version);
 cli('--uninstall-extension',id);
 check();
 install('0.11.0');
+install('0.12.0');
 install(version);
 console.log('PASS clean install, uninstall, reinstall and upgrade');
 if(!process.argv.includes('--cli')){
     const tests=['installed/offline','installed/rename'];
-    if(process.argv.includes('--engine'))tests.push('installed/rename --zh-cn');
+    if(process.env.MLX_TASK_DIR)tests.push('e2e/tasks --dark','e2e/tasks --zh-cn');
+    if(process.argv.includes('--engine')){
+        tests.push('installed/rename --zh-cn');
+        if(process.env.MLX_TASK_DIR)tests.push('e2e/tasks --preflight');
+    }
     if(process.argv.includes('--versions'))tests.push('e2e/runtime --dark');
     if(process.argv.includes('--engine'))tests.push('e2e/reader --zh-cn','e2e/runtime --dark',
         'e2e/controls --zh-cn','e2e/smart --engine --dark','e2e/output --zh-cn','e2e/output --results --dark');
