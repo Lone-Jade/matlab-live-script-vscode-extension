@@ -8,6 +8,7 @@ import type { ControlPolicy } from '../../shared/model/ControlPolicy';
 import type { Snapshot } from '../../shared/protocol/Runtime';
 import { applyEdit, type Edit } from '../../shared/model/Editing';
 import { busy, writableResults, type RuntimeRequest, type RuntimeState, type Scope, type CellResult } from '../../shared/protocol/Runtime';
+import {LiveTask} from './components/LiveTask';
 import { Controls } from './components/Controls';
 import { Markdown } from './components/Markdown';
 import { RichEditor } from './editors/RichEditor';
@@ -327,6 +328,7 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
             {hidden && !codes.some(b=>b.controls?.length) && !view.outputs.length && codes.length===view.blocks.length && <p>{t.hidden}</p>}
             {view.blocks.map((block,index)=>{
                 const {id,kind,markdown} = block;
+                if(block.taskHeader)return null;
                 const open = !folded.includes(id);
                 const disabled = !!view.readOnly || !!block.locked;
                 const change = (text:string)=>send({op:'change',id,text});
@@ -338,6 +340,7 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
                     +block.outputIds.reduce((n,i)=>n+(view.outputs[i]?.kind==='figure'?view.outputs[i].height+70:80),0);
                 return <WindowBlock key={id} manager={viewport} preview={isCode && !hidden && open?block.content:undefined} initial={compact?number<3:index<8} estimate={estimate}
                     pin={id===active||id===editing||id===drag}>{()=><>
+                    {block.task&&<LiveTask task={block.task} {...{id,send,disabled,running}} run={()=>run('cell',id)}/>}
                     {isCode && hidden && !!block.controls?.length && <div className="compact-controls">
                         <Controls compact {...{block,send,disabled,runtime,action}}/>
                     </div>}
@@ -345,7 +348,7 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
                         onMouseDown={()=>select(id)} onFocus={()=>select(id)}
                         onDragOver={e=>{if (drag!=null) e.preventDefault();}}
                         onDrop={e=>{if (drag!=null) {e.preventDefault();send({op:'move',id:drag,to:index});dragging(undefined);}}}>
-                        {!disabled && <div className="actions">
+                        {!disabled && !block.task && <div className="actions">
                             <button draggable title={t.drag} onDragStart={e=>{dragging(id);e.dataTransfer.setData('text/plain','');}}
                                 onDragEnd={()=>dragging(undefined)}>⠿</button>
                             <button aria-label={t.up} disabled={!index} onClick={()=>send({op:'move',id,to:index-1})}>↑</button>
@@ -359,16 +362,16 @@ function Reader({view,revision,copied,refresh,send,runtime,controlAction,report,
                                     <span className="count">{String(number).padStart(2,'0')}</span></button>
                                 {!open && <span className="summary">{block.content.trim().split('\n',1)[0]}</span>}
                                 {!disabled && <>
-                                    <button className="run" disabled={running} title="Ctrl+Enter" onClick={()=>run('cell',id)}>▷ {t.run}</button>
+                                    {!block.task&&<button className="run" disabled={running} title="Ctrl+Enter" onClick={()=>run('cell',id)}>▷ {t.run}</button>}
                                     <button disabled={running} title="Ctrl+Shift+Enter" onClick={()=>run('section',id)}>{t.runSection}</button>
                                 </>}
                                 <button className="copy" onClick={()=>api.postMessage({type:'copy',id,revision})}>
                                     <Icon name={copied===id?'check':'copy'}/>{copied===id?t.copied:t.copyCode}</button>
                             </div>
                             {open && <>
-                                <Controls {...{block,send,disabled,runtime,action}}/>
-                                <CodeCell language={!block.locked?{id,revision,send:m=>api.postMessage(m)}:undefined}
-                                    issues={issues.get(id)} content={block.content} onChange={disabled?undefined:change}/>
+                                {!block.task&&<Controls {...{block,send,disabled,runtime,action}}/>}
+                                <CodeCell language={!block.locked&&!block.task?{id,revision,send:m=>api.postMessage(m)}:undefined}
+                                    issues={issues.get(id)} content={block.content} onChange={disabled||block.task?undefined:change}/>
                             </>}
                         </section> : markdown!==undefined ? <>
                             {!disabled && editing===id ?

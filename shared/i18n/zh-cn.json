@@ -280,5 +280,30 @@
   "resultFormat": "需要经过验证的 R2024b 或 R2025a 文档和布局。",
   "resultChanged": "文档或会话已变化，请重新确认结果。",
   "confirmResults": "确认另存",
-  "selectEditor": "请先选择 Live Script 编辑器。"
+  "selectEditor": "请先选择 Live Script 编辑器。",
+  "taskNames": {
+    "SmoothData": "平滑数据",
+    "NormalizeData": "归一化数据",
+    "RemoveTrends": "查找和去除趋势",
+    "CleanMissingData": "清理缺失数据"
+  },
+  "taskMethods": {
+    "movmean": "移动平均",
+    "movmedian": "移动中位数",
+    "zscore": "标准化",
+    "range": "缩放到 [0, 1]",
+    "center": "均值中心化",
+    "remove": "移除",
+    "find": "提取趋势",
+    "none": "查找缺失值",
+    "fill": "线性填充"
+  },
+  "taskInput": "输入变量",
+  "taskColumn": "表格列",
+  "taskMethod": "处理方式",
+  "taskWindow": "窗口大小",
+  "taskDegree": "多项式阶数",
+  "taskOutput": "输出变量",
+  "taskRows": "结果表将删除整行。删除位置由此变量标记",
+  "taskMask": "独立时间向量保持不变。请使用删除标记同步关联数据"
 }

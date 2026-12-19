@@ -280,5 +280,30 @@
   "resultFormat": "Requires a verified R2024b or R2025a layout.",
   "resultChanged": "The document or session changed. Review the results again.",
   "confirmResults": "Save New Copy",
-  "selectEditor": "Select a Live Script editor first."
+  "selectEditor": "Select a Live Script editor first.",
+  "taskNames": {
+    "SmoothData": "Smooth Data",
+    "NormalizeData": "Normalize Data",
+    "RemoveTrends": "Find and Remove Trends",
+    "CleanMissingData": "Clean Missing Data"
+  },
+  "taskMethods": {
+    "movmean": "Moving mean",
+    "movmedian": "Moving median",
+    "zscore": "Z-score",
+    "range": "Range [0, 1]",
+    "center": "Center by mean",
+    "remove": "Remove",
+    "find": "Extract trend",
+    "none": "Find missing",
+    "fill": "Linear fill"
+  },
+  "taskInput": "Input variable",
+  "taskColumn": "Table column",
+  "taskMethod": "Method",
+  "taskWindow": "Window size",
+  "taskDegree": "Polynomial degree",
+  "taskOutput": "Outputs",
+  "taskRows": "Entire rows will be removed from the result. Removed rows are marked by",
+  "taskMask": "Separate time vectors are unchanged. Align related data using the removal mask"
 }
